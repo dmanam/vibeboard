@@ -1279,7 +1279,7 @@ New dictionary:
     <string name="vb_completions">Show completions while typing</string>
     <string name="vb_completions_summary">While you type a word, the strip offers the word you are most likely heading for, so long words need fewer letters. The middle slot still shows what Space will insert.</string>
     <string name="vb_learned_corrections">Learn my corrections</string>
-    <string name="vb_learned_corrections_summary">When you keep changing a word you typed into the same small variant (an apostrophe, a letter or two), the keyboard offers that variant, and corrects it for you once you have made the change at least 3 times and in at least 3 of every 4 uses. Undo it once and it is corrected less. Nothing is learned in password, incognito, no-learning, e-mail or address fields.</string>
+    <string name="vb_learned_corrections_summary">When you keep changing a word you typed into the same small variant (an apostrophe, a letter or two), the keyboard offers that variant, and corrects it for you once you have made the change at least 3 times and in at least 3 of every 4 uses. Undo it once and it is corrected less. Nothing is learned in password, incognito, no-learning, e-mail or address fields. Swiped words that you keep replacing by the same other word are learned the same way.</string>
     <string name="vb_learned_corrections_list">Learned corrections</string>
     <string name="vb_learned_corrections_list_summary">%1$d learned, %2$d corrected automatically</string>
     <string name="vb_learned_corrections_none">No learned corrections yet.</string>
@@ -1295,6 +1295,7 @@ New dictionary:
     <string name="vb_learned_corrections_blocked_title">Never made (blocked on the review screen)</string>
     <string name="vb_learned_corrections_protected_title">Kept as typed (no corrector changes them)</string>
     <string name="vb_learned_corrections_taught">taught</string>
+    <string name="vb_learned_corrections_swiped">swiped</string>
     <string name="vb_debug_overlay_title">Debug overlay</string>
     <string name="vb_debug_overlay_summary">Draw key cells, the tap points of the current word and candidate scores on the keyboard</string>
     <string name="vb_data_stored_header">Stored data</string>
@@ -1359,7 +1360,7 @@ New dictionary:
     <string name="vb_personal_delete">Delete</string>
     <string name="vb_learner_header">Learned decision weights</string>
     <string name="vb_learned_weights">Use learned decision weights</string>
-    <string name="vb_learned_weights_summary">The keyboard learns, from words you correct, pick or keep, how much to trust your taps against the language models. Numbers only, never words. Off: it only learns and shows what it would change; on: the learned values decide (once they have moved from the defaults). The key targets\' context weight has its own switch (Key targets: context weight).</string>
+    <string name="vb_learned_weights_summary">The keyboard learns, from words you correct, pick or keep, how much to trust your taps and swipes against the language models. Numbers only, never words. Off: it only learns and shows what it would change; on: the learned values decide (once they have moved from the defaults). The key targets\' context weight has its own switch (Key targets: context weight).</string>
     <string name="vb_learner_reset">Reset learned weights</string>
     <string name="vb_learner_reset_summary">Delete the learned numbers and go back to the defaults</string>
     <string name="vb_learner_reset_confirm">Delete the learned decision weights? The keyboard goes back to its default weights and starts learning again.</string>

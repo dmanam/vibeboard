@@ -6,6 +6,8 @@ import android.os.SystemClock
 import dev.vibeboard.engine.learn.Alt
 import dev.vibeboard.engine.learn.GammaEstimator
 import dev.vibeboard.engine.learn.GammaTap
+import dev.vibeboard.engine.learn.SwipeAlt
+import dev.vibeboard.engine.learn.SwipeLearner
 import dev.vibeboard.engine.decode.TapMode
 import dev.vibeboard.engine.learn.WordLearner
 import dev.vibeboard.engine.learn.WordWeights
@@ -26,6 +28,8 @@ import java.util.concurrent.TimeUnit
  */
 class LearnerModel : StorePayload {
     private val words = LinkedHashMap<Int, WordLearner>(8, 0.75f, true)
+    /** the swipe ranking's weights: per model (0: without a model) */
+    private val swipes = LinkedHashMap<Int, SwipeLearner>(8, 0.75f, true)
     val gammaFree = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA)
     // Balanced: the margin under its cap on the context lead; its own statistics (a copy written before Balanced existed has none: it starts empty)
     val gammaBalanced = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA, dev.vibeboard.engine.decode.TapFieldParams.BALANCED_CAP)
@@ -55,7 +59,7 @@ class LearnerModel : StorePayload {
     @Volatile private var changes = 0L
 
     override fun changeCount() = changes
-    @Synchronized override fun clear() { words.clear(); for (b in blocks()) b.third.clear(); publish(); changes++ }
+    @Synchronized override fun clear() { words.clear(); swipes.clear(); for (b in blocks()) b.third.clear(); publish(); changes++ }
     @Synchronized fun touched() { changes++ }
 
     /**
@@ -76,6 +80,14 @@ class LearnerModel : StorePayload {
         while (words.size > MAX_MODELS) words.remove(words.keys.first())
         return l
     }
+
+    /** The swipe learner of the model [key] (0: none) with defaults [w0] (made if [create]; one of other defaults is replaced then, and not used otherwise). */
+    @Synchronized fun swipe(key: Int, w0: DoubleArray, create: Boolean): SwipeLearner? {
+        swipes[key]?.let { if (it.w0.contentEquals(w0)) return it; if (!create) return null }
+        if (!create) return null
+        return SwipeLearner(w0).also { swipes[key] = it; while (swipes.size > MAX_MODELS + 1) swipes.remove(swipes.keys.first()) }
+    }
+    @Synchronized fun <T> withSwipes(block: (Map<Int, SwipeLearner>) -> T): T = block(swipes)
 
     /** how many word-weight blocks (this one's, or of a copy read since the start) were dropped because they were gathered under another version of the decision rule */
     @Volatile var wordResets = 0
@@ -102,6 +114,13 @@ class LearnerModel : StorePayload {
                 o.writeInt(m.ordinal); o.writeInt(if (tail) 1 else 0); o.writeInt(dev.vibeboard.engine.decode.KeyDecision.version(m, tail))
                 for (v in g.encode()) o.writeDouble(v)
             }
+            // format 5: the swipe learners, each with the version of the features it was gathered under and its defaults
+            o.writeInt(swipes.size)
+            for ((k, l) in swipes) {
+                o.writeInt(k); o.writeInt(SWIPE_BASIS); o.writeInt(l.k)
+                for (v in l.w0) o.writeDouble(v)
+                for (v in l.encode()) o.writeDouble(v)
+            }
         }
         return bo.toByteArray()
     }
@@ -115,12 +134,13 @@ class LearnerModel : StorePayload {
         if (bytes.isEmpty()) return true
         val blocks = ArrayList<Pair<Int, WordLearner>>()
         val read = ArrayList<Pair<GammaEstimator, GammaEstimator>>()   // (ours, the copy's)
+        val readSwipes = ArrayList<Pair<Int, SwipeLearner>>()
         var gammaOld = 0   // blocks of the copy gathered under another version of their key decision, or by the older learner (format 1): dropped
         try {
             DataInputStream(ByteArrayInputStream(bytes)).use { i ->
                 if (i.readInt() != MAGIC) return false
                 val format = i.readInt()
-                if (format != VERSION && format != 3 && format != 2 && format != 1) return false
+                if (format != VERSION && format != 4 && format != 3 && format != 2 && format != 1) return false
                 val n = i.readInt()
                 if (n < 0 || n > 64) return false
                 if (format <= 2) {
@@ -163,6 +183,17 @@ class LearnerModel : StorePayload {
                         }
                     }
                 }
+                if (format >= 5) {
+                    val ns = i.readInt()
+                    if (ns < 0 || ns > 16) return false
+                    repeat(ns) {
+                        val key = i.readInt(); val basis = i.readInt(); val k = i.readInt()
+                        if (k != 3 && k != 4) return false
+                        val l = SwipeLearner(DoubleArray(k) { i.readDouble() })
+                        val vals = DoubleArray(SwipeLearner.stored(k)) { i.readDouble() }
+                        if (basis == SWIPE_BASIS && l.w0.all { it.isFinite() && it > 0 } && l.decode(vals)) readSwipes.add(key to l)
+                    }
+                }
             }
         } catch (_: Exception) { return false }
         for ((k, old) in blocks) {
@@ -171,6 +202,11 @@ class LearnerModel : StorePayload {
             if (cur == null || cur.events == 0L || cur.w0 != old.w0 || !VbLearner.sameWordBasis(cur.ruleVersion, old.ruleVersion)) words[k] = old
             else cur.addOlder(old)
         }
+        for ((k, old) in readSwipes) {
+            val cur = swipes[k]
+            if (cur == null || cur.events == 0L) swipes[k] = old else cur.addOlder(old)
+        }
+        while (swipes.size > MAX_MODELS + 1) swipes.remove(swipes.keys.first())
         if (gammaOld > 0) gammaResets++
         for ((cur, old) in read) { if (cur.taps == 0L) cur.decode(old.encode()) else cur.add(old) }
         publish()
@@ -188,8 +224,11 @@ class LearnerModel : StorePayload {
          * 3: word blocks carry the decision rule and key decision versions and the two label models' sums ([WordLearner.STORED] numbers); copies of formats 1 and 2
          * are read past (their word statistics are not used; format 1 also drops its gamma statistics). 4: the context weight's blocks each carry their mode,
          * touch term and key-decision version (six blocks: Free, Protected, Balanced with the single Gaussian, then with the tail); format 3 is still read.
+         * 5: the swipe learners follow ([SWIPE_BASIS]); format 4 is still read.
          */
-        const val VERSION = 4
+        const val VERSION = 5
+        /** the version of what a swipe learner's numbers mean (the shape likelihood and the language-model terms of a candidate): statistics of another one are dropped */
+        const val SWIPE_BASIS = 1
         /** the numbers of a word block of formats 1 and 2 */
         const val OLD_STORED = 82
     }
@@ -289,6 +328,22 @@ object VbLearner {
         if (!learnGamma || !loaded) return null
         return if (tail) when (m) { TapMode.FREE -> model.effectTailFree; TapMode.BALANCED -> model.effectTailBalanced; TapMode.PROTECTED -> model.effectTailProtected; TapMode.OFF -> null }
         else when (m) { TapMode.FREE -> model.effectFree; TapMode.BALANCED -> model.effectBalanced; TapMode.PROTECTED -> model.effectProtected; TapMode.OFF -> null }
+    }
+
+    /** the swipe ranking's weights a live decision uses for the model [key] (0: none) with defaults [w0]: null with the switch off, before the store is read, or while nothing was learned */
+    @JvmStatic fun liveSwipe(key: Int, w0: DoubleArray): DoubleArray? {
+        if (!live || !loaded) return null
+        val l = model.swipe(key, w0, create = false) ?: return null
+        return synchronized(model) { if (l.isDefault()) null else l.applied.copyOf() }
+    }
+
+    /** A swipe whose fate is known (SwipeTyping, behind the gate of the swipe's field): the candidates [alts], the index [y] of the word that stood and [acting] of the committed one. */
+    @JvmStatic fun onSwipe(key: Int, w0: DoubleArray, alts: List<SwipeAlt>, y: Int, acting: Int, noticed: Boolean) {
+        if (Quiet.on || !loaded || !Keep.allowed()) return
+        run {
+            synchronized(model) { model.swipe(key, w0, create = true)?.observe(alts, y, acting, noticed); model.touched() }
+            scheduleSave()
+        }
     }
 
     // ---- learning
@@ -478,10 +533,27 @@ object VbLearner {
         out["mix_margin_in_effect"] = dev.vibeboard.llm.MixWeights.format(if (lw != null) lw.kWord else dev.vibeboard.llm.MixWeights.margin(dev.vibeboard.engine.decode.CascadeRule.MIX_MARGIN))
     }
 
+    /** schema 48, numbers only: one line per swipe learner (in order of last use), `swipe_learner_<n>`: model (1 with a model), events, n_eff, noticed, ready, then default / estimate / applied of each weight */
+    private fun exportSwipes(out: MutableMap<String, String>) = model.withSwipes { m ->
+        out["swipe_learner_fields"] = "model,events,n_eff,noticed,ready,skipped,fallbacks,changed,changed_learned,changed_default,weights(default/estimate/applied)"
+        for ((i, l) in m.values.toList().asReversed().withIndex()) {
+            val e = l.estimate()
+            out["swipe_learner_$i"] = listOf(if (l.k == 4) "1" else "0", l.events.toString(), f(l.sums.nEff), f(l.signals), if (l.ready()) "1" else "0", l.skipped.toString(), l.fallbacks.toString(),
+                l.changed.toString(), l.changedLearned.toString(), l.changedDefault.toString(), (1 until l.k).joinToString(" ") { "${f(l.w0[it])}/${f(e[it])}/${f(l.applied[it])}" }).joinToString(",")
+        }
+    }
+
+    /** what the data screen shows of the swipe learners (numbers only); empty: none has learned anything */
+    class SwipeSummary(val withModel: Boolean, val events: Long, val noticed: Double, val ready: Boolean, val default: DoubleArray, val estimate: DoubleArray, val applied: DoubleArray)
+    @JvmStatic fun swipeSummaries(): List<SwipeSummary> = synchronized(model) { model.withSwipes { m ->
+        m.values.filter { it.events > 0 }.map { SwipeSummary(it.k == 4, it.events, it.signals, it.ready(), it.w0.copyOf(), it.estimate(), it.applied.copyOf()) }
+    } }
+
     /** export fields (schema 26), numbers only: per model block (in order of last use) its values, estimate, defaults and counts; gamma's */
     @JvmStatic fun exportMeta(out: MutableMap<String, String>, liveNow: Boolean) {
         // schema 27: the word weights the decision uses now (the user's custom ones, else the learned ones while they act, else the catalog's) and whether they are custom
         exportMix(out, liveNow)
+        exportSwipes(out)
         // schema 33: the key decision's context weight in effect and whether it is the user's own; the version of its touch term (the learner's gamma statistics belong to one version)
         out["key_gamma_in_effect"] = String.format(java.util.Locale.ROOT, "%.3f", dev.vibeboard.engine.KeyPriors.gammaInEffect())
         out["key_gamma_custom"] = if (dev.vibeboard.engine.ContextWeight.custom() != null) "1" else "0"

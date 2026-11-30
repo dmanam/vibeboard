@@ -122,7 +122,7 @@ class VbLearnerTest {
         VbLearner.onTap(TapTerms.GammaObs(GammaTap(1.0, -0.5, 0.0), 0.5, TapMode.FREE), 0)
         val b = VbLearner.model.encode()
         // + the key-decision version, the count of modes, the numbers per mode, and two modes of numbers
-        assertEquals(12 + 1 * (12 + 16 + 8 * WordLearner.STORED) + 8 + 6 * (12 + 8 * GammaEstimator.STORED), b.size)   // format 4: six context-weight blocks, each with mode, touch term, version
+        assertEquals(12 + 1 * (12 + 16 + 8 * WordLearner.STORED) + 8 + 6 * (12 + 8 * GammaEstimator.STORED) + 4, b.size)   // format 5: no swipe learner (a count); from format 4: six context-weight blocks, each with mode, touch term, version
         for (s in strings) assertFalse(String(b, Charsets.ISO_8859_1).contains(s))
         val meta = LinkedHashMap<String, String>()
         VbLearner.exportMeta(meta, false)

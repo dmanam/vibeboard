@@ -114,7 +114,9 @@ object SwipeModel {
             if (!ok) { ask.committedAt = System.nanoTime(); lastInfo = Info(SwipeLog.MODEL_TIMEOUT, waited, null); outcome(T_TIMEOUT, waited, 0, collecting); return cands }
         }
         val sc = ask.scores
-        val out = if (sc == null) null else SwipeMix.rerank(set, sc, profileNgram(), profileModel())
+        // the learned weights (switch vb_learned_weights) once they moved, else the model's own
+        val w = weights() ?: defaults()
+        val out = if (sc == null) null else SwipeMix.rerank(set, sc, w[1], w[3], w[2])
         if (out == null) { lastInfo = Info(SwipeLog.MODEL_NONE, waited, null); outcome(T_NONE, waited, 0, collecting); return cands }
         lastInfo = Info(if (out[0] !== set[0]) SwipeLog.MODEL_CHANGED else SwipeLog.MODEL_KEPT, waited, sc?.clone())
         outcome(T_USED, waited, if (out[0] !== set[0]) 1 else 0, collecting)
@@ -137,6 +139,12 @@ object SwipeModel {
         lastOutcomeForTest = name
         if (collecting && Keep.allowed()) Timing.record(name, ms, if (name == T_USED) n else 1)
     }
+
+    /** the mixture's default weights with the active model: shape 1, n-gram, the user's own words, model */
+    fun defaults(): DoubleArray = doubleArrayOf(1.0, profileNgram(), SwipeMix.USER_WEIGHT, profileModel())
+    /** the active model as the learner knows it */
+    fun learnerKey(): Int = try { dev.vibeboard.collect.VbLearner.keyOf(dev.vibeboard.llm.ModelProfiles.active) } catch (_: Throwable) { 1 }
+    private fun weights(): DoubleArray? = try { dev.vibeboard.collect.VbLearner.liveSwipe(learnerKey(), defaults()) } catch (_: Throwable) { null }
 
     private fun profileNgram(): Double = try { dev.vibeboard.llm.ModelProfiles.active.swipeNgramWeight } catch (_: Throwable) { SwipeMix.NGRAM_WEIGHT }
     private fun profileModel(): Double = try { dev.vibeboard.llm.ModelProfiles.active.swipeModelWeight } catch (_: Throwable) { SwipeMix.MODEL_WEIGHT }

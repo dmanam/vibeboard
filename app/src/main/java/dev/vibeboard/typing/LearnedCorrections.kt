@@ -31,6 +31,9 @@ import java.util.concurrent.TimeUnit
  * Backspace or by tapping the typed string); a weaker pair is put in the strip next to what Space inserts, and, with the decoder switch on,
  * given to the decoder as a candidate whose prior is the log-odds of its corrected share, so the decoder's n-gram can take it in context.
  *
+ * Swiped words ([swipeLookup], [swipeFinished]; docs/engine-swipe.md, section 12.3): a word a swipe came out as that the user keeps replacing by the same other word, one the
+ * swipe's own candidates hold. The pairs are kept apart from the typed strings' and work the same way: in the strip first, in its place once that is clearly meant.
+ *
  * Nothing is learned or used in password, incognito, no-learning, e-mail or address fields, in the app's own fields, with HeliBoard's
  * personalized learning off, or while the phone is locked. The pairs (the only text stored) live in their own encrypted file next to the
  * personal store; the numbers-only export gets counts only; the backup copy carries them only with "back up learned data" on.
@@ -139,6 +142,30 @@ object LearnedCorrections {
         CorrStore.changed()
     }
 
+    // ---- swiped words (dev.vibeboard.swipe.SwipeTyping)
+
+    /** What the pairs say of a swipe that came out as [word]: the word to put in its place ([CorrectionModel.Decision.automatic]) or to offer, one of [candidates]; null: nothing. */
+    @JvmStatic fun swipeLookup(word: String, sentenceStart: Boolean, vb: VbTypingSettings, candidates: Set<String>): CorrectionModel.Decision? {
+        if (!vb.learnedCorrectionsActive || !usable(Settings.getValues())) return null
+        return model.swipeDecision(word, if (sentenceStart) CorrectionModel.START else CorrectionModel.MID, nowHour()) { it in candidates }
+    }
+
+    /** A swipe that came out as [word] ended as [outcome]; [create]: the user put it there and the swipe's candidates hold it; [undoOf]: the pair's word that had been put in and was taken back. */
+    @JvmStatic fun swipeFinished(word: String, outcome: String, sentenceStart: Boolean, create: Boolean, undoOf: String?) {
+        try {
+            if (create && !acceptsTarget(outcome)) return
+            val effect = model.observeSwipe(word, outcome, if (sentenceStart) CorrectionModel.START else CorrectionModel.MID, create, undoOf, nowHour())
+            when (effect) {
+                CorrectionModel.Effect.NONE -> return
+                CorrectionModel.Effect.NEW_PAIR -> VbCollect.countOnly("swipe.pair_new")
+                CorrectionModel.Effect.CORRECTED -> VbCollect.countOnly(if (create) "swipe.pair_corrected" else "swipe.pair_kept")
+                CorrectionModel.Effect.UNDONE -> VbCollect.countOnly("swipe.pair_undone")
+                CorrectionModel.Effect.AGAINST -> {}
+            }
+            CorrStore.changed()
+        } catch (_: Throwable) {}
+    }
+
     // ---- use (Suggest, any thread)
 
     /** What a pair says for the composing word: [word] in the typed capitals, [automatic], the decoder's [decoderWord] and [prior] (nats). */
@@ -236,6 +263,8 @@ object LearnedCorrections {
     // ---- what the user can do (settings, any thread)
 
     @JvmStatic fun pairs(): List<CorrectionModel.Pair> = model.pairs()
+    /** the pairs of swiped words */
+    @JvmStatic fun swipePairs(): List<CorrectionModel.Pair> = model.swipePairs()
     /** The other side of the learned pairs that have [word] on one side (at most two; memory only): alternatives for the right-context check of the previous word. */
     @JvmStatic fun otherSides(word: String): List<String> {
         if (model.isEmpty()) return emptyList()
@@ -248,8 +277,9 @@ object LearnedCorrections {
     /** "automatic at the start of a sentence" / "automatic" / "suggested" for the list (0 none, 1 suggested, 2 automatic at a sentence start, 3 automatic) */
     @JvmStatic fun statusOf(p: CorrectionModel.Pair): Int {
         val h = nowHour()
-        val s = model.decision(p.typed, CorrectionModel.START, h)?.takeIf { it.pair === p }
-        val m = model.decision(p.typed, CorrectionModel.MID, h)?.takeIf { it.pair === p }
+        fun d(pos: Int) = (if (p.swiped) model.swipeDecision(p.typed, pos, h) else model.decision(p.typed, pos, h))?.takeIf { it.pair === p }
+        val s = d(CorrectionModel.START)
+        val m = d(CorrectionModel.MID)
         return when {
             m?.automatic == true -> 3
             s?.automatic == true -> 2
@@ -258,7 +288,7 @@ object LearnedCorrections {
         }
     }
 
-    @JvmStatic fun forget(p: CorrectionModel.Pair) { if (model.forget(p.typed, p.word)) CorrStore.rewrite() }
+    @JvmStatic fun forget(p: CorrectionModel.Pair) { if (model.forget(p.typed, p.word, p.swiped)) CorrStore.rewrite() }
 
     /** "Forget all" (and "Delete everything collected"): memory, file and backup copy */
     @JvmStatic fun forgetAll() {

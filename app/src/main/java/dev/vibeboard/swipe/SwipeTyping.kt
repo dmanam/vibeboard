@@ -3,6 +3,7 @@ package dev.vibeboard.swipe
 
 import dev.vibeboard.collect.Timing
 import dev.vibeboard.collect.VbCollect
+import dev.vibeboard.collect.VbLearner
 import dev.vibeboard.collect.VbTouch
 import dev.vibeboard.collect.KeyGeometry
 import dev.vibeboard.collect.Keep
@@ -12,6 +13,8 @@ import dev.vibeboard.engine.decode.LanguageModel
 import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.decode.NgramAsset
 import dev.vibeboard.engine.decode.UnigramLm
+import dev.vibeboard.engine.learn.SwipeAlt
+import dev.vibeboard.engine.learn.SwipeLearner
 import dev.vibeboard.engine.personal.PersonalLm
 import dev.vibeboard.engine.swipe.SwipeCandidate
 import dev.vibeboard.engine.swipe.SwipeDecoder
@@ -26,6 +29,7 @@ import dev.vibeboard.shadow.LiveDecoder
 import dev.vibeboard.shadow.ShadowTouch
 import dev.vibeboard.shadow.UserDict
 import dev.vibeboard.typing.LearnedCapitals
+import dev.vibeboard.typing.LearnedCorrections
 import dev.vibeboard.typing.VbDecoderStrip
 import helium314.keyboard.keyboard.Keyboard
 import helium314.keyboard.latin.dictionary.Dictionary
@@ -60,6 +64,8 @@ object SwipeTyping {
     const val C_MADE = "swipe.made"
     const val C_NO_RESULT = "swipe.no_result"
     const val C_DELETED = "swipe.deleted"
+    const val C_PAIR_AUTOMATIC = "swipe.pair_automatic"
+    const val C_PAIR_OFFERED = "swipe.pair_offered"
     fun keptCounter(slot: Int) = when (slot) { 1 -> "swipe.kept.first"; 2 -> "swipe.kept.second"; 3 -> "swipe.kept.third"; else -> "swipe.kept.none" }
     const val T_DECODE = "swipe_decode"
     const val T_FIT = "swipe_fit"
@@ -100,7 +106,9 @@ object SwipeTyping {
     /** An idle moment (field ended, keyboard hidden): refits off the main thread if the stored sums changed. Never during typing. */
     @JvmStatic fun idleMoment() {
         val sv = Settings.getValues() ?: return
-        if (!sv.mVbTyping.swipeTyping || !sv.mVbTyping.swipePersonal) return
+        if (!sv.mVbTyping.swipeTyping) return
+        readHints()
+        if (!sv.mVbTyping.swipePersonal) return
         if (!fitting.compareAndSet(false, true)) return
         VbCollect.background(Runnable {
             try { refit(VbCollect.data()?.stats?.swipeSumsForFit()) } finally { fitting.set(false) }
@@ -119,7 +127,7 @@ object SwipeTyping {
     }
 
     /** The collected data was erased: the parameters fitted from it go too. */
-    @JvmStatic fun forgetPersonal() { personal = null; personalSwipes = 0; fittedFrom = null; pending = null; last = null; afterDelete = null; earlier = null; synchronized(waiting) { waiting.clear() } }
+    @JvmStatic fun forgetPersonal() { personal = null; personalSwipes = 0; fittedFrom = null; pending = null; last = null; afterDelete = null; earlier = null; synchronized(waiting) { waiting.clear() }; forgetHints() }
 
     private fun current(): SwipeParams {
         val sv = Settings.getValues()
@@ -127,18 +135,52 @@ object SwipeTyping {
     }
     private val defaults = params()
 
+    // ---- hints: the words the user writes most, scored for every swipe whether or not the search finds them (SwipeDecoder.withHints; memory only)
+
+    /** the most frequent words of the personal store, read at idle moments */
+    @Volatile private var hints: List<String> = emptyList()
+    @Volatile private var hintsReadMs = 0L
+    private val readingHints = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** how many of them, and how often they are read at most */
+    const val HINT_WORDS = 2000
+    const val HINT_NEXT = 15
+    private const val HINTS_MS = 60_000L
+
+    private fun readHints() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (hintsReadMs != 0L && now - hintsReadMs < HINTS_MS || !readingHints.compareAndSet(false, true)) return
+        hintsReadMs = maxOf(1L, now)
+        val job = Runnable {
+            try { val l = dev.vibeboard.personal.VbPersonal.frequentWords(HINT_WORDS); if (l.isNotEmpty()) hints = l } catch (_: Throwable) {} finally { readingHints.set(false) }
+        }
+        if (inlineForTest) job.run() else VbCollect.background(job).also { if (VbCollect.data() == null) readingHints.set(false) }
+    }
+
+    /** tests: how many hint words are held */
+    @JvmStatic fun hintCountForTest() = hints.size
+
+    /** Words were removed from the personal store: the list is read again. */
+    @JvmStatic fun forgetHints() { hints = emptyList(); hintsReadMs = 0L }
+
     // ---- the last swipes, until their outcome is known (memory only: dropped at the outcome, never stored)
 
     private class Decoded(val trace: SwipeTrace, val geometry: KeyboardGeometry, val keyGeometry: KeyGeometry?, val params: SwipeParams, val words: List<String>,
                           /** the decoder's whole ranked list (memory only, for the final word's rank) and the swipe's row of numbers (null: not collected) */
                           val all: List<SwipeCandidate> = emptyList(), val row: IntArray? = null, val context: List<String> = emptyList(),
                           /** whether the taps' statistics were collected at the swipe, and the gate's ticket then: nothing is learned later from a swipe of a private field */
-                          val collect: Boolean = false, val ticket: Int = -1) {
+                          val collect: Boolean = false, val ticket: Int = -1,
+                          /** what the learned corrections did ([Pairing]) and the numbers the mixture's learner needs ([Judged]); null: nothing may be learned */
+                          val pairing: Pairing? = null, val judged: Judged? = null) {
         /** the form with capitals the user gave the swiped word with Shift ([LearnedCapitals.swipedForm]); null: none */
         @Volatile var capital: String? = null
         /** the swipe deleted right before this one, if its candidates hold this word: it was meant for the word that is kept in its place */
         @Volatile var earlier: Decoded? = null
     }
+    /** the swipe came out as [top]; [placed]: a learned correction's word that was put in its place; [start]: at a sentence start */
+    private class Pairing(val top: String, val placed: String?, val start: Boolean)
+    /** the candidates a swipe is judged by, with the weights that are the default for them ([key] 0: without the model) */
+    private class Judged(val key: Int, val w0: DoubleArray, val words: List<String>, val alts: List<SwipeAlt>)
+
     @Volatile private var last: Decoded? = null
     @Volatile private var pending: Decoded? = null
     /** the last finished swipe gave no word (InputLogicHandler then hands the previous strip to the commit: it must commit nothing) */
@@ -153,6 +195,7 @@ object SwipeTyping {
         last = null
         noResult = true
         if (sv.mInputAttributes.mIsPasswordField) return SuggestedWords.emptyInstance
+        VbLearner.live = sv.mVbTyping.learnedWeights   // the learned decision weights act (switch, off by default), as Suggest sets it for typed words
         val d = try { decode(composer.inputPointers, ngramContext, keyboard, user) } catch (_: Throwable) { timing("swipe_failed", 0f); null }
         if (d == null || d.words.isEmpty()) { count(C_NO_RESULT); return SuggestedWords.emptyInstance }
         val out = ArrayList<SuggestedWordInfo>(d.words.size)
@@ -168,7 +211,7 @@ object SwipeTyping {
         // the strip's words in strip order, for the outcome; the row's strip columns follow what is shown
         d.row?.let { r -> for (c in 0 until minOf(SwipeLog.CANDS, d.all.size)) r[SwipeLog.HEAD.size + c * SwipeLog.CAND.size + 4] = raw.indexOf(d.all[c].word) }
         d.row?.let { r -> r[SwipeLog.ix("committed")] = d.all.indexOfFirst { it.word == raw[0] } }
-        last = Decoded(d.trace, d.geometry, d.keyGeometry, d.params, raw, d.all, d.row, d.context, d.collect, d.ticket)
+        last = Decoded(d.trace, d.geometry, d.keyGeometry, d.params, raw, d.all, d.row, d.context, d.collect, d.ticket, d.pairing, d.judged)
         return SuggestedWords(out, null, out[0], true, false, false, inputStyle, sequenceNumber)
     }
 
@@ -218,24 +261,55 @@ object SwipeTyping {
             var trace = SwipeEnds.trimRunOn(raw, kg) ?: atBar
             val t0 = System.nanoTime()
             // the whole ranked list is kept in memory until the outcome (the final word's rank); the strip and the model see the best of it, as before
-            var all = d.decode(trace, context, m, ALL)
-            if (all.isEmpty() && trace !== atBar) { trace = atBar; all = d.decode(trace, context, m, ALL) }
+            val own = if (dev.vibeboard.personal.VbPersonal.modelForUse() == null) emptyList() else (m as PersonalLm).continuations(context, HINT_NEXT, knownOnly = true) + hints
+            var all = d.decode(trace, context, m, ALL, own)
+            if (all.isEmpty() && trace !== atBar) { trace = atBar; all = d.decode(trace, context, m, ALL, own) }
             timing(T_DECODE, (System.nanoTime() - t0) / 1e6f)
             decodesForTest++
             val trimmed = if (trace === raw) 0 else if (trace === atBar) 2 else 1
             Found(trace, all, if (geometryForTest != null) keyGeometryForTest else keyGeom, trimmed)
         }
         // the model's re-ranking (SwipeModel): waits at most SwipeModel.WAIT_MS on this thread, never on the main thread; else the decoder's order
-        val best = found.all.take(maxOf(SUGGESTIONS, SwipeMix.CANDIDATES))
-        val ranked = SwipeModel.rerank(best, VbCollect.collecting()).take(SUGGESTIONS)
+        // without an answer in time the decoder's order stands, or that of the learned weights (switch vb_learned_weights) once they moved
+        val w0 = doubleArrayOf(1.0, 1 / params.alpha, 1 / params.alpha)
+        val learned = VbLearner.liveSwipe(0, w0)
+        val ordered = if (learned == null) found.all else found.all.sortedByDescending { SwipeLearner.score(alt(it, 0.0), learned) }
+        val best = ordered.take(maxOf(SUGGESTIONS, SwipeMix.CANDIDATES))
+        var ranked = SwipeModel.rerank(best, VbCollect.collecting())
+        val info = SwipeModel.lastInfo
+        val sv = Settings.getValues()
+        val start = ngramContext.isBeginningOfSentenceContext
+        // a learned correction: the word the user keeps putting in the place of this one, if it is among the swipe's candidates
+        val top = ranked.firstOrNull()?.word
+        var placed: String? = null
+        if (top != null && sv != null) {
+            val byWord = found.all.associateBy { it.word }
+            val pair = LearnedCorrections.swipeLookup(top, start, sv.mVbTyping, byWord.keys)
+            val c = pair?.let { byWord[it.pair.word] }
+            if (pair != null && c != null && c.word != top) {
+                if (pair.automatic) { ranked = listOf(c) + ranked.filter { it !== c }; placed = c.word; count(C_PAIR_AUTOMATIC) }
+                else if (ranked.take(SUGGESTIONS).none { it === c }) { ranked = ranked.take(SUGGESTIONS - 1) + c + ranked.drop(SUGGESTIONS - 1).filter { it !== c }; count(C_PAIR_OFFERED) }
+            }
+        }
+        ranked = ranked.take(SUGGESTIONS)
+        val pairing = if (top != null && sv != null && LearnedCorrections.allowed(sv)) Pairing(top, placed, start) else null
+        // the model's scores, aligned with the decoder's own order (it was asked about the same words, perhaps in another order)
+        val asked = best.take(SwipeMix.CANDIDATES).map { it.word }
+        val five = found.all.take(SwipeLearner.CANDS)
+        val scores = info?.scores?.let { s -> DoubleArray(five.size) { i -> asked.indexOf(five[i].word).let { j -> if (j in s.indices) s[j] else Double.NaN } } }
+        val judged = if (Keep.ticket() < 0 || five.size < 2) null
+            else if (scores == null) Judged(0, w0, five.map { it.word }, five.map { alt(it, 0.0) })
+            else Judged(SwipeModel.learnerKey(), SwipeModel.defaults(), five.map { it.word }, five.mapIndexed { i, c -> alt(c, scores[i]) })
         val row = if (logging()) try {
             SwipeLog.row(VbCollect.dayNumber(), dev.vibeboard.collect.BuildMark.versionCode, found.all, found.all.size, ranked.map { it.word },
-                SwipeModel.lastInfo, found.trace, kg, found.trimmed, SwipeLog.lastStart, dev.vibeboard.collect.VbPosture.deciding.ordinal,
+                info?.let { SwipeModel.Info(it.status, it.waitMs, scores) }, found.trace, kg, found.trimmed, SwipeLog.lastStart, dev.vibeboard.collect.VbPosture.deciding.ordinal,
                 1.0 - dev.vibeboard.collect.VbPosture.posterior()[0], if (params === defaults) 0 else personalSwipes)
         } catch (_: Throwable) { null } else null
         SwipeLog.lastStart = null
-        return Decoded(found.trace, kg, found.keyGeometry, params, ranked.map { it.word }, found.all, row, context, VbCollect.collectingTaps(), Keep.ticket())
+        return Decoded(found.trace, kg, found.keyGeometry, params, ranked.map { it.word }, found.all, row, context, VbCollect.collectingTaps(), Keep.ticket(), pairing, judged)
     }
+
+    private fun alt(c: SwipeCandidate, model: Double) = SwipeAlt(c.logLik, c.logLmBase, c.logLm - c.logLmBase, model)
 
     private class Found(val trace: SwipeTrace, val all: List<SwipeCandidate>, val keyGeometry: KeyGeometry?, val trimmed: Int)
 
@@ -269,6 +343,7 @@ object SwipeTyping {
         pending = last?.also { it.capital = capital; it.earlier = earlier }
         last = null; earlier = null
         count(C_MADE); dev.vibeboard.collect.VbPosture.onSwipe()
+        if (hints.isEmpty()) readHints()   // the first swipes after a start (the list is otherwise read when a field ends)
     }
 
     /** a swipe that was kept, for [word] (lower case as in the lexicon), until [WINDOW] more words were committed; [row] null: nothing to log (its row is written) */
@@ -307,7 +382,8 @@ object SwipeTyping {
             submit(r)
         }
         learn(x.d, x.word)
-        x.d.earlier?.let { e -> if (e.meant(x.word)) learn(e, x.word) }
+        outcome(x.d, x.word, x.slot != 1)
+        x.d.earlier?.let { e -> if (e.meant(x.word)) { learn(e, x.word); outcome(e, x.word, true) } }
         if (x.slot <= 1) x.d.capital?.let { if (Keep.allowed(x.d.ticket)) LearnedCapitals.swipeKept(it) }
     }
 
@@ -315,6 +391,17 @@ object SwipeTyping {
     private fun fixed(x: Waiting, w: String) {
         x.row?.let { SwipeLog.outcome(it, SwipeLog.OUT_FIXED, 0, x.d.rankOf(w), x.d.words.indexOf(w)); submit(it) }
         if (w != x.word && x.d.rankOf(w) >= 0) learn(x.d, w)
+        if (w != x.word) outcome(x.d, w, true)
+    }
+
+    /** What [d]'s swipe ended as, for the learned corrections and the mixture's learner ([byUser]: the user put it there); nothing from a private field, at the swipe or now. */
+    private fun outcome(d: Decoded, word: String, byUser: Boolean) {
+        if (!Keep.allowed(d.ticket)) return
+        d.pairing?.let { p -> LearnedCorrections.swipeFinished(p.top, word, p.start, byUser && word != p.top && d.rankOf(word) >= 0, if (p.placed != null && word == p.top) p.placed else null) }
+        d.judged?.let { j ->
+            val y = j.words.indexOf(word); val acting = j.words.indexOf(d.words.getOrNull(0))
+            if (y >= 0 && acting >= 0) VbLearner.onSwipe(j.key, j.w0, j.alts, y, acting, byUser && y != acting)
+        }
     }
 
     private fun Decoded.rankOf(w: String) = all.indexOfFirst { it.word == w }
@@ -421,7 +508,7 @@ object SwipeTyping {
     @JvmStatic fun fieldEnded() = flush(true)
 
     private fun count(name: String) {
-        if (name != C_MADE && name != C_NO_RESULT) outcomesForTest.add(name)
+        if (name.startsWith("swipe.kept") || name == C_DELETED) outcomesForTest.add(name)
         try { VbCollect.countOnly(name) } catch (_: Throwable) {}
     }
 

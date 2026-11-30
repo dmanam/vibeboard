@@ -75,6 +75,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
     var askPersonalDelete by remember { mutableStateOf(false) }
     remember { dev.vibeboard.collect.VbLearner.init(ctx) } // vibeboard: the learned decision weights are read in the background
     var confirmLearnerReset by remember { mutableStateOf(false) }
+    val swipeLearners by pollWhileShown(dev.vibeboard.collect.VbLearner.swipeSummaries(), 2000L) { dev.vibeboard.collect.VbLearner.swipeSummaries() }
     val learner by pollWhileShown(dev.vibeboard.collect.VbLearner.summary(), 2000L) { dev.vibeboard.collect.VbLearner.summary() }
     val personalCounts by pollWhileShown(dev.vibeboard.personal.VbPersonal.counts(), 2000L) { dev.vibeboard.personal.VbPersonal.counts() }
     val status by pollWhileShown(VbCollect.status(), 2000L) { VbCollect.status() }
@@ -191,7 +192,7 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                 SwitchPreference(stringResource(R.string.vb_learned_weights), key = dev.vibeboard.collect.VbLearner.PREF, default = dev.vibeboard.collect.VbLearner.DEFAULT,
                     description = stringResource(R.string.vb_learned_weights_summary)) { on -> dev.vibeboard.collect.VbLearner.live = on }
                 Text(
-                    learnerLine(learner),
+                    learnerLine(learner) + swipeLearnerLines(swipeLearners),
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -266,6 +267,14 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
  * The learned decision weights next to their defaults, numbers only: per weight the estimate (its range over the two label models and its standard error), the
  * default and whether it is in use, then the evidence behind them (docs/engine-decoder.md, "Learner review").
  */
+/** the swipe ranking's learned weights, one line per learner (English like [learnerLine]); nothing while none has learned */
+internal fun swipeLearnerLines(l: List<dev.vibeboard.collect.VbLearner.SwipeSummary>): String = l.joinToString("") { s ->
+    fun f(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
+    val names = listOf("", "n-gram", "your words", "model")
+    "\nSwipes " + (if (s.withModel) "with" else "without") + " the model: " + (1 until s.default.size).joinToString { names[it] + " learned " + f(s.estimate[it]) + ", default " + f(s.default[it]) + ", now " + f(s.applied[it]) } +
+        " (" + s.events + " swipes, " + s.noticed.toLong() + " errors you noticed" + (if (s.ready) ")." else ", not enough yet).")
+}
+
 internal fun learnerLine(s: dev.vibeboard.collect.VbLearner.Summary): String {
     fun f(v: Double) = String.format(java.util.Locale.ROOT, "%.2f", v)
     val d = s.defaults

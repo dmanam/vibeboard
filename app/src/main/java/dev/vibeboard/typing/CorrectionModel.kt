@@ -105,11 +105,14 @@ object CorrectionRules {
  * - protected strings X ([protect]): no corrector may change X at all;
  * - taught pairs ([teach]): a pair created or strengthened by hand, marked so that the list can say so.
  *
+ * Swiped words have pairs of their own ([observeSwipe], [swipeDecision]; same counts and thresholds): X is the word a swipe came out as, Y the word the user put in its
+ * place. What is blocked or protected holds for them too; nothing else is shared, because a swipe's confusions are words of a similar path, not typed strings.
+ *
  * Persisted as text (gzip inside [SecureStore]): a header line, then one line per pair (7 tab-separated fields), then one line per taught mark
- * ("T", X, Y), blocked pair ("B", X, Z) and protected string ("P", X). Older readers skip the short lines.
+ * ("T", X, Y), blocked pair ("B", X, Z), protected string ("P", X) and swiped pair ("S" and the 7 fields). Older readers skip those lines.
  */
 class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0) : StorePayload {
-    class Pair internal constructor(val typed: String, val word: String) {
+    class Pair internal constructor(val typed: String, val word: String, /** a pair of swiped words */ val swiped: Boolean = false) {
         internal val c = DoubleArray(2)
         internal val k = DoubleArray(2)
         internal var hour = 0L
@@ -128,6 +131,8 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
     enum class Effect { NONE, AGAINST, NEW_PAIR, CORRECTED, UNDONE }
 
     private val byKey = LinkedHashMap<String, ArrayList<Pair>>() // least recently used first
+    /** the pairs of swiped words, by the word the swipe came out as */
+    private val swipes = LinkedHashMap<String, ArrayList<Pair>>()
     private var changes = 0L
     /** blocked pairs "X\tZ" (normalized), oldest first */
     private val blocked = LinkedHashSet<String>()
@@ -230,9 +235,15 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
      * correction had put there and the user restored the typed string), otherwise one against. [create]: [outcome] is the user's own correction of
      * [typed] (see [CorrectionRules.isSmallEdit]); without a pair for it, one is created with this first correction.
      */
-    @Synchronized fun observe(typed: String, outcome: String, pos: Int, create: Boolean, undoOf: String?, hour: Long): Effect {
+    @Synchronized fun observe(typed: String, outcome: String, pos: Int, create: Boolean, undoOf: String?, hour: Long): Effect = observeIn(byKey, typed, outcome, pos, create, undoOf, hour)
+
+    /** The same for a swipe that came out as [word] and ended as [outcome] ([create]: the user put it there and the swipe's own candidates hold it). */
+    @Synchronized fun observeSwipe(word: String, outcome: String, pos: Int, create: Boolean, undoOf: String?, hour: Long): Effect =
+        observeIn(swipes, word, outcome, pos, create && CorrectionRules.isWordish(word) && CorrectionRules.isWordish(outcome) && CorrectionRules.norm(word) != CorrectionRules.norm(outcome), undoOf, hour)
+
+    private fun observeIn(map: LinkedHashMap<String, ArrayList<Pair>>, typed: String, outcome: String, pos: Int, create: Boolean, undoOf: String?, hour: Long): Effect {
         val key = CorrectionRules.norm(typed)
-        var list = byKey.remove(key)
+        var list = map.remove(key)
         if (list == null) {
             if (!create) return Effect.NONE
             list = ArrayList()
@@ -251,15 +262,15 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
             }
         }
         if (create && !matched && (key + "\t" + o) !in blocked) { // a blocked pair is never learned again
-            val p = Pair(key, CorrectionRules.storedForm(typed, outcome))
+            val p = Pair(key, CorrectionRules.storedForm(typed, outcome), swiped = map === swipes)
             p.c[pos] = 1.0; p.hour = hour
             list.add(p)
             effect = Effect.NEW_PAIR
             if (list.size > MAX_WORDS_PER_KEY) list.remove(list.minByOrNull { it.correctedTotal - it.leftTotal * 0.25 })
         }
         list.removeAll { dead(it) }
-        if (list.isNotEmpty()) byKey[key] = list
-        while (byKey.size > MAX_PAIRS) byKey.remove(byKey.keys.first())
+        if (list.isNotEmpty()) map[key] = list
+        while (map.size > MAX_PAIRS) map.remove(map.keys.first())
         changes++
         return effect
     }
@@ -272,13 +283,18 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
     }
 
     /** The decision for the typed string [typed] at [pos] now, or null (no pair, or nothing worth offering). Of several words, the best for this position. */
-    @Synchronized fun decision(typed: String, pos: Int, hour: Long): Decision? {
+    @Synchronized fun decision(typed: String, pos: Int, hour: Long): Decision? = decisionIn(byKey, typed, pos, hour) { true }
+
+    /** The decision for a swipe that came out as [word], among the pairs whose word [possible] holds (the swipe's own candidates). */
+    @Synchronized fun swipeDecision(word: String, pos: Int, hour: Long, possible: (String) -> Boolean = { true }): Decision? = decisionIn(swipes, word, pos, hour, possible)
+
+    private fun decisionIn(map: LinkedHashMap<String, ArrayList<Pair>>, typed: String, pos: Int, hour: Long, possible: (String) -> Boolean): Decision? {
         val key = CorrectionRules.norm(typed)
-        val list = byKey[key] ?: return null
+        val list = map[key] ?: return null
         if (key in protectedSet) return null
         var best: Decision? = null
         for (p in list) {
-            if ((key + "\t" + CorrectionRules.norm(p.word)) in blocked) continue // the user said never
+            if ((key + "\t" + CorrectionRules.norm(p.word)) in blocked || !possible(p.word)) continue // the user said never
             val d = decide(p, pos, hour)
             if (!d.automatic && !d.offer) continue
             if (best == null || (d.automatic && !best.automatic) || (d.automatic == best.automatic && d.prior > best.prior)) best = d
@@ -303,8 +319,11 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
 
     private fun share(c: Double, k: Double) = if (c + k <= 0.0) 0.0 else c / (c + k)
 
-    /** every pair, most recently used first (settings list) */
+    /** every pair of typed strings, most recently used first (settings list) */
     @Synchronized fun pairs(): List<Pair> = byKey.values.reversed().flatten()
+
+    /** every pair of swiped words, most recently used first */
+    @Synchronized fun swipePairs(): List<Pair> = swipes.values.reversed().flatten()
 
     @Synchronized fun pairCount(): Int = byKey.values.sumOf { it.size }
 
@@ -312,11 +331,12 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
     @Synchronized fun automaticCount(hour: Long): Int = byKey.values.sumOf { l -> l.count { p -> decide(p, START, hour).automatic || decide(p, MID, hour).automatic } }
 
     /** forgets one pair ("Forget" in the list); true if it existed */
-    @Synchronized fun forget(typed: String, word: String): Boolean {
+    @Synchronized fun forget(typed: String, word: String, swiped: Boolean = false): Boolean {
         val key = CorrectionRules.norm(typed)
-        val list = byKey[key] ?: return false
+        val map = if (swiped) swipes else byKey
+        val list = map[key] ?: return false
         val removed = list.removeAll { it.word == word }
-        if (list.isEmpty()) byKey.remove(key)
+        if (list.isEmpty()) map.remove(key)
         if (removed) changes++
         return removed
     }
@@ -325,11 +345,12 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
 
     override fun changeCount() = changes
 
-    @Synchronized override fun clear() { byKey.clear(); blocked.clear(); protectedSet.clear(); changes++ }
+    @Synchronized override fun clear() { byKey.clear(); swipes.clear(); blocked.clear(); protectedSet.clear(); changes++ }
 
     @Synchronized override fun encode(): ByteArray {
         val sb = StringBuilder(HEADER).append('\n')
-        for ((key, list) in byKey) for (p in list) {
+        for (map in listOf(byKey, swipes)) for ((key, list) in map) for (p in list) {
+            if (p.swiped) sb.append("S\t")
             sb.append(key).append('\t').append(p.word)
             for (v in doubleArrayOf(p.c[START], p.k[START], p.c[MID], p.k[MID])) sb.append('\t').append(String.format(Locale.ROOT, "%.4f", v))
             sb.append('\t').append(p.hour).append('\n')
@@ -348,10 +369,13 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
         val lines = try { String(SecureStore.gunzip(bytes), Charsets.UTF_8).split('\n') } catch (_: Exception) { return false }
         if (lines.firstOrNull() != HEADER) return false
         val disk = LinkedHashMap<String, ArrayList<Pair>>()
+        val swipesOnDisk = LinkedHashMap<String, ArrayList<Pair>>()
         val taughtOnDisk = HashSet<String>()
         val blockedOnDisk = LinkedHashSet<String>(); val protectedOnDisk = LinkedHashSet<String>()
         for (line in lines.drop(1)) {
-            val f = line.split('\t')
+            var f = line.split('\t')
+            val swiped = f.size == 8 && f[0] == "S"
+            if (swiped) f = f.drop(1)
             when {
                 f.size == 3 && f[0] == "T" -> { taughtOnDisk.add(f[1] + "\t" + f[2]); continue }
                 f.size == 3 && f[0] == "B" -> { if (taughtString(f[1]) && taughtString(f[2])) blockedOnDisk.add(CorrectionRules.norm(f[1]) + "\t" + CorrectionRules.norm(f[2])); continue }
@@ -361,8 +385,8 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
             val v = f.subList(2, 6).map { it.toDoubleOrNull() ?: return@map Double.NaN }
             val hour = f[6].toLongOrNull() ?: continue
             if (v.any { it.isNaN() || it < 0 } || !CorrectionRules.isWordish(f[0]) || !CorrectionRules.isWordish(f[1])) continue
-            val p = Pair(f[0], f[1]); p.c[START] = v[0]; p.k[START] = v[1]; p.c[MID] = v[2]; p.k[MID] = v[3]; p.hour = hour
-            disk.getOrPut(f[0]) { ArrayList() }.add(p)
+            val p = Pair(f[0], f[1], swiped); p.c[START] = v[0]; p.k[START] = v[1]; p.c[MID] = v[2]; p.k[MID] = v[3]; p.hour = hour
+            (if (swiped) swipesOnDisk else disk).getOrPut(f[0]) { ArrayList() }.add(p)
         }
         for (l in disk.values) for (p in l) if ((p.typed + "\t" + p.word) in taughtOnDisk) p.taught = true
         // what was blocked or protected on disk stays so, after what was taught in memory since (the older first)
@@ -370,9 +394,15 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
         val pr = LinkedHashSet(protectedOnDisk); pr.addAll(protectedSet); protectedSet.clear(); protectedSet.addAll(pr)
         while (blocked.size > MAX_TAUGHT) blocked.remove(blocked.first())
         while (protectedSet.size > MAX_TAUGHT) protectedSet.remove(protectedSet.first())
+        mergeInto(byKey, disk); mergeInto(swipes, swipesOnDisk)
+        changes++ // an import (backup copy, backup file) has to be saved
+        return true
+    }
+
+    private fun mergeInto(mineAll: LinkedHashMap<String, ArrayList<Pair>>, disk: Map<String, ArrayList<Pair>>) {
         val merged = LinkedHashMap<String, ArrayList<Pair>>()
-        for ((key, l) in disk) if (key !in byKey) merged[key] = l
-        for ((key, l) in byKey) {
+        for ((key, l) in disk) if (key !in mineAll) merged[key] = l
+        for ((key, l) in mineAll) {
             disk[key]?.let { old ->
                 for (o in old) {
                     val mine = l.firstOrNull { it.word == o.word }
@@ -385,10 +415,8 @@ class CorrectionModel(private val halfLifeHours: Double = HALF_LIFE_DAYS * 24.0)
             }
             merged[key] = l
         }
-        byKey.clear(); byKey.putAll(merged)
-        while (byKey.size > MAX_PAIRS) byKey.remove(byKey.keys.first())
-        changes++ // an import (backup copy, backup file) has to be saved
-        return true
+        mineAll.clear(); mineAll.putAll(merged)
+        while (mineAll.size > MAX_PAIRS) mineAll.remove(mineAll.keys.first())
     }
 
     /** the backup copy and the backup file carry the same text as the store's file */

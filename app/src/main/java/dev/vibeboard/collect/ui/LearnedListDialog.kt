@@ -93,6 +93,7 @@ private fun kindName(k: LearnedKind): String = stringResource(when (k) {
 @Composable
 private fun detailOf(i: LearnedItem): String? = when (i.kind) {
     LearnedKind.WORDS -> if (i.detail.endsWith("*")) stringResource(R.string.vb_learned_detail_once, i.detail.removeSuffix(" *")) else stringResource(R.string.vb_learned_detail_uses, i.detail)
+    LearnedKind.CORRECTIONS -> if (i.detail == dev.vibeboard.personal.LearnedEntries.SWIPED) stringResource(R.string.vb_learned_corrections_swiped) else null
     LearnedKind.HISTORY -> i.detail.toLongOrNull()?.let { stringResource(R.string.vb_learned_detail_last_used, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it * 1000L))) }
     else -> null
 }

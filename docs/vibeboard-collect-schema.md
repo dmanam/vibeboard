@@ -281,6 +281,8 @@ does not exist, a word without a path).
   `model_100` (the model's whole-word log probability when it answered in time), `user` (1 from the user's words), `strip` (place in the strip, -1).
 - at the end of the row (schema 48; `-99999` in older rows): `c0_user_lm_100` .. `c4_user_lm_100`, the part of `lm_100` that comes from the user's own words (0: none).
 
+Counters (schema 48): `swipe.pair_new` / `swipe.pair_corrected` / `swipe.pair_kept` / `swipe.pair_undone` (learned corrections of swiped words: first correction, another one, the pair's word kept, taken back), `swipe.pair_automatic` / `swipe.pair_offered` (a pair's word was put in place / into the strip). Header (schema 48): `swipe_learner_fields`, `swipe_learner_<n>` (the swipe ranking's learned weights, numbers only).
+
 Counters (no schema change): `swipe.guard.timer_moving` / `swipe.guard.timer_resting` (what the long-press timer found on a letter or digit while
 gestures were handled: a swipe starting, or a long press); `longpress.letter` (long presses on a letter or digit that stayed long presses, counted at
 the lift) and of those `longpress.letter.slid1` / `slid2` (the finger then went at least one / two key widths from where the press fired) and
@@ -377,7 +379,7 @@ computed: the decoder does not decide the token); `would_in_time_index` the cand
 the replay from the scores as logged (late scores included, unsure words only). Readers of older documents find seven numbers.
 
 **Schema 18: what the learned corrections did; the adaptive commit wait and the model's failures** (branch p2-llmwait). Export-only top-level keys (strings,
-like `exported_day`): `learned_corrections_pairs` pairs stored now; `learned_corrections_automatic` committed words that a learned pair replaced automatically
+like `exported_day`): `learned_corrections_pairs` pairs stored now; `learned_corrections_swipe_pairs` (schema 48) pairs of swiped words; `learned_corrections_automatic` committed words that a learned pair replaced automatically
 (kept or undone later) since the data was last erased; `learned_corrections_offered` committed words for which a pair's correction was in the strip, whatever
 was chosen; `learned_corrections_undone` automatic replacements the user undid; `learned_corrections_automatic_pairs` pairs that are automatic now. Before
 schema 18 `learned_corrections_automatic` was the number of pairs automatic at export time (an undo takes a pair back below the threshold, so it was often 0

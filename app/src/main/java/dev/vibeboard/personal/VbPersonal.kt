@@ -156,6 +156,9 @@ object VbPersonal {
     /** The store's words with their user-dictionary frequency, for the decoder's trie of user words (background thread; nothing with the switch off or before the file was read). */
     @JvmStatic fun forEachTrieWord(sink: (String, Int) -> Unit) { if (enabled() && loaded) model.forEachWord(sink) }
 
+    /** The store's most frequent known words (no handles), for the swipe decoder's hints; nothing with the switch off or before the file was read, or while the store is being written. A background thread. */
+    @JvmStatic fun frequentWords(n: Int): List<String> = if (enabled() && loaded) model.topWords(n) else emptyList()
+
     // ---- hooks (main thread)
 
     /** A field starts (InputLogic.startInput): the previous field's pending word is kept; the lock state is read once for the field. */
@@ -377,6 +380,7 @@ object VbPersonal {
         val r = rt
         try { android.os.Handler(android.os.Looper.getMainLooper()).post { recorder.reset() } } catch (_: Throwable) {}
         model.clear()
+        dev.vibeboard.swipe.SwipeTyping.forgetHints()
         try { dev.vibeboard.collect.VbLearner.reset() } catch (_: Throwable) {} // vibeboard: the learned decision weights go with everything typed
         if (r == null) return
         run {
@@ -394,6 +398,7 @@ object VbPersonal {
         run {
             waiting.clear()
             model.forgetSince(nowHour() - hours)
+            dev.vibeboard.swipe.SwipeTyping.forgetHints()
             rewrite(r)
         }
     }
@@ -402,7 +407,7 @@ object VbPersonal {
     @JvmStatic fun removeWord(word: String) {
         val r = rt ?: return
         val f = PersonalFilter.fold(word)
-        run { if (model.removeWord(f)) rewrite(r) }
+        run { if (model.removeWord(f)) { dev.vibeboard.swipe.SwipeTyping.forgetHints(); rewrite(r) } }
     }
 
     /**

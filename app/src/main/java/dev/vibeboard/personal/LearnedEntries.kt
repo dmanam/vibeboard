@@ -26,6 +26,8 @@ class LearnedItem(val kind: LearnedKind, val text: String, val detail: String, v
 object LearnedEntries {
     /** most entries of a kind that the list draws at once (search narrows it) */
     const val SHOWN = 150
+    /** the detail of a pair of swiped words */
+    const val SWIPED = "swiped"
 
     /** Reads all entries (a background thread: it waits for a store write to finish). The personal store is listed only while its switch is on and its file was read. */
     @JvmStatic fun load(ctx: Context): List<LearnedItem> {
@@ -39,7 +41,7 @@ object LearnedEntries {
         try { for ((a, f) in VbPersonal.listTokens(PersonalModel.ADDRESS_PREFIX[0]).sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })) out.add(LearnedItem(LearnedKind.ADDRESSES, a, "$f", sign = PersonalModel.ADDRESS_PREFIX[0], name = a)) } catch (_: Throwable) {}
         try {
             CorrStore.init(ctx)
-            for (p in LearnedCorrections.pairs().sortedBy { it.typed }) out.add(LearnedItem(LearnedKind.CORRECTIONS, "${p.typed} → ${p.word}", "", payload = p))
+            for (p in (LearnedCorrections.pairs() + LearnedCorrections.swipePairs()).sortedBy { it.typed }) out.add(LearnedItem(LearnedKind.CORRECTIONS, "${p.typed} → ${p.word}", if (p.swiped) SWIPED else "", payload = p))
         } catch (_: Throwable) {}
         // HeliBoard's typing history (plain files, one dictionary per language): the words it kept, with the time each was last used (seconds, "" if unknown)
         try { for (h in InheritedData.listHistory(ctx).sortedBy { it.word.lowercase(Locale.ROOT) }) out.add(LearnedItem(LearnedKind.HISTORY, h.word, if (h.seconds > 0) h.seconds.toString() else "", name = h.word)) } catch (_: Throwable) {}

@@ -596,6 +596,7 @@ object VbCollect {
             val lc = dev.vibeboard.typing.LearnedCorrections
             val s = r.data.stats
             withDay["learned_corrections_pairs"] = lc.pairCount().toString()
+            withDay["learned_corrections_swipe_pairs"] = lc.swipePairs().size.toString()   // schema 48
             withDay["learned_corrections_automatic"] = s.counterTotal(lc.COUNT_AUTOMATIC).toString()
             withDay["learned_corrections_offered"] = s.counterTotal(lc.COUNT_OFFERED).toString()
             withDay["learned_corrections_undone"] = s.counterTotal(lc.COUNT_UNDONE).toString()

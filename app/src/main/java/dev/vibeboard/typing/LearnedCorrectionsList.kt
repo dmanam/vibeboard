@@ -37,8 +37,8 @@ fun LearnedCorrectionsList(title: String) {
     var show by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
     var ask by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) } // vibeboard: what to forget, asked first (a sentence and the action)
-    val count = remember(version, show) { LearnedCorrections.pairCount() }
-    val auto = remember(version, show) { LearnedCorrections.automaticCount() }
+    val count = remember(version, show) { LearnedCorrections.pairCount() + LearnedCorrections.swipePairs().size }
+    val auto = remember(version, show) { LearnedCorrections.automaticCount() + LearnedCorrections.swipePairs().count { LearnedCorrections.statusOf(it) >= 2 } }
     val blockedN = remember(version, show) { LearnedCorrections.blockedCount() }
     val protectedN = remember(version, show) { LearnedCorrections.protectedCount() }
     Preference(
@@ -48,7 +48,7 @@ fun LearnedCorrectionsList(title: String) {
         onClick = { show = true },
     )
     if (!show) return
-    val pairs = remember(version) { LearnedCorrections.pairs() }
+    val pairs = remember(version) { LearnedCorrections.pairs() + LearnedCorrections.swipePairs() }
     val blocked = remember(version) { LearnedCorrections.blockedPairs() }
     val protectedWords = remember(version) { LearnedCorrections.protectedWords() }
     val nothing = pairs.isEmpty() && blocked.isEmpty() && protectedWords.isEmpty()
@@ -76,6 +76,7 @@ fun LearnedCorrectionsList(title: String) {
                         else -> R.string.vb_learned_corrections_inactive
                     }
                     ForgetRow("${p.typed} → ${p.word}", (if (p.taught) stringResource(R.string.vb_learned_corrections_taught) + " · " else "") +
+                        (if (p.swiped) stringResource(R.string.vb_learned_corrections_swiped) + " · " else "") +
                         stringResource(state) + " · " + stringResource(R.string.vb_learned_corrections_counts, fmt(p.correctedTotal), fmt(p.leftTotal))) {
                         ask = String.format(oneFmt, "${p.typed} → ${p.word}") to { LearnedCorrections.forget(p) }
                     }

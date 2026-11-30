@@ -102,6 +102,26 @@ class SwipeDecoderTest {
         assertTrue(d.decode(trace("zoe"), emptyList(), uniform, 10).none { it.word == "zoe" })
     }
 
+    @Test fun theUsersOwnCountsWeighInThroughThePersonalLm() {
+        // "to" and "too" have the same path; the background prefers "to". A user who keeps writing "me too" gets "too" after "me", and only there
+        val d = SwipeDecoder(lex, geo)
+        val store = dev.vibeboard.engine.personal.PersonalModel()
+        repeat(60) { store.observe("me", null, null, 480_000L + it); store.observe("too", "me", null, 480_000L + it) }
+        repeat(60) { store.observe("to", "went", null, 480_000L + it) }
+        var on = true
+        val plm = dev.vibeboard.engine.personal.PersonalLm(unigram, { w -> unigram.score(emptyList(), listOf(w))[0] }, lex) { if (on) store else null }
+        assertEquals("to", d.decode(trace("to"), listOf("me"), unigram, 3).first().word)
+        val mine = d.decode(trace("to"), listOf("me"), plm, 3)
+        assertEquals("too", mine.first().word)
+        assertTrue(mine.first().logLm > mine.first().logLmBase)
+        assertEquals("to", d.decode(trace("to"), listOf("went"), plm, 3).first().word)
+        // the store switched off: exactly the background's order and scores, and no user part
+        on = false
+        val off = d.decode(trace("to"), listOf("me"), plm, 3); val bg = d.decode(trace("to"), listOf("me"), unigram, 3)
+        assertEquals(bg.map { it.word to it.score }, off.map { it.word to it.score })
+        assertTrue(off.all { it.logLm == it.logLmBase })
+    }
+
     @Test fun tapsAreNotSwipes() {
         val d = SwipeDecoder(lex, geo)
         assertTrue(d.decode(SwipeTrace(intArrayOf(500, 503), intArrayOf(300, 301), intArrayOf(0, 30)), emptyList(), uniform).isEmpty())

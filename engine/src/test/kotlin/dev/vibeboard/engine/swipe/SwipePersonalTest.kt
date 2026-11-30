@@ -109,4 +109,19 @@ class SwipePersonalTest {
         for (t in p.trans) assertTrue(t > 0.02 && t < 0.95)
         assertEquals(1.0, p.trans.sum(), 1e-9)
     }
+
+    @Test fun olderWeeksFadeAndTheCountIsTheEffectiveOne() {
+        fun week(n: Double, muY: Double) = DoubleArray(SwipeSums.SIZE).also { it[SwipeSums.N] = n; it[SwipeSums.RY] = n * muY; it[SwipeSums.W] = 10 * n }
+        assertNull(SwipeSums.faded(emptyMap()))
+        // one week, whatever its number: as it is
+        assertEquals(week(30.0, 0.2).toList(), SwipeSums.faded(mapOf(2950 to week(30.0, 0.2)))!!.toList())
+        // the mean follows the newer week; a gap in the calendar does not matter, only weeks with data
+        val two = SwipeSums.faded(mapOf(100 to week(50.0, 0.0), 500 to week(50.0, 0.4)), halfLife = 1.0)!!
+        assertEquals(0.4 / 1.5, two[SwipeSums.RY] / two[SwipeSums.N], 1e-9)
+        assertEquals(75.0 * 75.0 / (50.0 + 0.25 * 50.0), two[SwipeSums.N], 1e-9)   // (sum of weights)^2 / (sum of squared weights)
+        assertEquals(10.0, two[SwipeSums.W] / two[SwipeSums.N], 1e-9)
+        // no fading: the plain sums
+        val inf = SwipeSums.faded(mapOf(1 to week(5.0, 0.1), 2 to week(7.0, 0.3)), halfLife = Double.POSITIVE_INFINITY)!!
+        assertEquals(12.0, inf[SwipeSums.N], 1e-9); assertEquals(0.5 + 2.1, inf[SwipeSums.RY], 1e-9)
+    }
 }

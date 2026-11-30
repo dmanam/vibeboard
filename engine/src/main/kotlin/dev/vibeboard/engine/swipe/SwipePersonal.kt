@@ -34,7 +34,7 @@ object SwipeSums {
         "sum_start_x", "sum_start_y", "sum_start_norm2", "sum_end_along", "sum_end_along2", "sum_end_perp2",
         "moves_stay", "moves_1", "moves_2", "moves_3", "ll_kappa_0", "ll_kappa_1", "ll_kappa_2", "ll_kappa_3", "ll_kappa_4", "ll_kappa_5")
 
-    /** The sums of one kept swipe of [word] under the parameters [p]; null if the trace is a tap or the word's path cannot be aligned to it. */
+    /** The sums of one kept swipe of [word] under the parameters [p] (the defaults, never a personal fit: the fit compares them with [SwipeParams.appReference]); null if the trace is a tap or the word's path cannot be aligned to it. */
     fun of(trace: SwipeTrace, word: String, geometry: KeyboardGeometry, p: SwipeParams): DoubleArray? {
         val keys = SwipeKeys.pathKeys(word) ?: return null
         if (keys.size < 2) return null
@@ -58,11 +58,35 @@ object SwipeSums {
     }
 
     fun add(into: DoubleArray, x: DoubleArray) { for (i in 0 until SIZE) into[i] += x[i] }
+
+    /** Half-life of the older weeks' swipes in weeks: a round value like the taps' (HitOffsets.HALF_LIFE_WEEKS), longer because far fewer words are swiped than keys tapped. */
+    const val HALF_LIFE_WEEKS = 4.0
+
+    /**
+     * The sums of all weeks ([byWeek]: week number -> sums) with a week's swipes weighed 0.5^(age / [halfLife]), age = how many weeks with data are newer, scaled so
+     * that [N] is the effective number of swipes (sum of weights)^2 / (sum of squared weights): the shrinkage of [SwipePersonal] then knows how much
+     * evidence the weighted sums hold. One week: its sums as they are. Null: no weeks.
+     */
+    fun faded(byWeek: Map<Int, DoubleArray>, halfLife: Double = HALF_LIFE_WEEKS): DoubleArray? {
+        if (byWeek.isEmpty()) return null
+        val t = DoubleArray(SIZE)
+        var sq = 0.0
+        for ((age, wk) in byWeek.keys.sortedDescending().withIndex()) {
+            val w = Math.pow(0.5, age / halfLife); val a = byWeek.getValue(wk)
+            for (i in 0 until SIZE) t[i] += w * a.getOrElse(i) { 0.0 }
+            sq += w * w * a[N]
+        }
+        val n = t[N]
+        if (!(n > 0) || !(sq > 0)) return t
+        val f = n / sq   // effective swipes n^2 / sq over the weighted count n
+        for (i in 0 until SIZE) t[i] *= f
+        return t
+    }
 }
 
 /**
  * The personal parameters from [SwipeSums]: one closed-form step of [SwipeFit] on the sums, shrunk by the number of kept swipes toward the
- * population's own maximum-likelihood values ([SwipeParams.mlReference]), clamped to hard ranges; the defaults themselves when there are too few
+ * population's own estimates from the same sums ([SwipeParams.appReference]), clamped to hard ranges; the defaults themselves when there are too few
  * swipes or any estimate is not a number or far out of range. The defaults are fitted for ranking (docs/engine-swipe.md, section 10), not for the
  * likelihood of a trace under its own word, so the personal step carries over how this user differs from the population: a spread is the
  * default times (personal estimate / population estimate), a mean the default plus (personal - population), the move probabilities the
@@ -91,7 +115,7 @@ object SwipePersonal {
 
     class Result(val params: SwipeParams, val swipes: Int, val fallback: Boolean)
 
-    fun fit(s: DoubleArray, defaults: SwipeParams, n0: Double = N0, minSwipes: Int = MIN_SWIPES, reference: SwipeParams = SwipeParams.mlReference()): Result {
+    fun fit(s: DoubleArray, defaults: SwipeParams, n0: Double = N0, minSwipes: Int = MIN_SWIPES, reference: SwipeParams = SwipeParams.appReference()): Result {
         val n = s[SwipeSums.N]
         val nInt = if (n.isFinite()) n.toInt() else 0
         if (s.size != SwipeSums.SIZE || !(n >= minSwipes) || s.any { !it.isFinite() } || s[SwipeSums.W] <= 0) return Result(defaults.copy(), nInt, true)

@@ -41,6 +41,8 @@ fun main(args: Array<String>) {
         "hws" -> SwipeEval(a).hws()
         "hwsfit" -> SwipeEval(a).hwsFit()
         "hwsadapt" -> SwipeEval(a).hwsAdapt()
+        "hwspersonal" -> SwipePersonalEval(SwipeEval(a)).run()
+        "swipewriters" -> SwipeWriterEval(SwipeEval(a)).run()
         "hwsdump" -> SwipeEval(a).hwsDump()
         "hwsclass" -> SwipeEval(a).hwsClass()
         "classtab" -> SwipeClassTab(a).run()

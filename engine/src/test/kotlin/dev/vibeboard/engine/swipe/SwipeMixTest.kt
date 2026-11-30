@@ -28,6 +28,16 @@ class SwipeMixTest {
         assertNull(SwipeMix.rerank(emptyList(), DoubleArray(0)))
     }
 
+    @Test fun whatTheUsersOwnWordsAddHasItsOwnWeight() {
+        // same shape and background; the second word's score carries 4 nats from the user's own words
+        val cands = listOf(c("to", -1.0, -3.0), SwipeCandidate("too", -1.0, -1.0, -1.75, logLmBase = -5.0))
+        assertEquals(-1.0 + 0.3 * -5.0 + 0.5 * 4.0 + 1.0 * -2.0, SwipeMix.score(cands[1], -2.0, 0.3, 1.0, 0.5), 1e-12)
+        assertEquals("too", SwipeMix.rerank(cands, doubleArrayOf(-2.0, -2.0), 0.3, 1.0, 0.5)!![0].word)
+        assertEquals("to", SwipeMix.rerank(cands, doubleArrayOf(-2.0, -2.0), 0.3, 1.0, 0.0)!![0].word)
+        // without a user part the score is the old one, whatever the weight
+        assertEquals(SwipeMix.score(cands[0], -2.0, 0.3, 1.0, 0.0), SwipeMix.score(cands[0], -2.0, 0.3, 1.0, 0.9), 0.0)
+    }
+
     @Test fun tiesKeepTheDecodersOrder() {
         val cands = listOf(c("x", -1.0, -1.0), c("y", -1.0, -1.0))
         assertEquals(listOf("x", "y"), SwipeMix.rerank(cands, doubleArrayOf(-3.0, -3.0))!!.map { it.word })

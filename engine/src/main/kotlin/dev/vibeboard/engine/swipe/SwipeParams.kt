@@ -17,7 +17,7 @@ class SwipeParams {
     var corr = 1.0
 
     // likelihood (fitted per user). Defaults: fitted for ranking on the How-We-Swipe "fit" users, rounded (docs/engine-swipe.md, section 10; the
-    // population maximum-likelihood values of section 3 are [mlReference], what the personal fit compares a user with)
+    // population maximum-likelihood values of section 3 are [mlReference]; [appReference] is what the personal fit compares a user with)
     /** mean of the per-swipe global offset of the trace from the word's path (location) */
     var muX = 0.02; var muY = 0.13
     /** sd of the per-swipe global offset */
@@ -117,6 +117,17 @@ class SwipeParams {
         fun mlReference(): SwipeParams = SwipeParams().also {
             it.muX = 0.02; it.muY = 0.13; it.sbX = 0.12; it.sbY = 0.16; it.sX = 0.32; it.sY = 0.29; it.sStart = 0.34; it.startMuX = 0.0; it.startMuY = 0.0
             it.endShift = 0.28; it.sAlong = 0.46; it.sPerp = 0.33; it.kappa = 0.0; it.trans = doubleArrayOf(0.18, 0.76, 0.03, 0.03)
+        }
+
+        /**
+         * What [SwipeSums] gives for the population under the app's defaults: what a user's kept swipes are compared with in [SwipePersonal.fit]
+         * (`hwspersonal` prints it: How-We-Swipe fit users, swipes whose word the search found; docs/engine-swipe.md, section 11). [mlReference] was
+         * estimated under its own alignment and from every swipe: against it an average user looked far tighter than average (shape sd 0.18 for 0.32), and the
+         * personal fit narrowed everybody's tolerances. To be estimated again whenever the defaults above change.
+         */
+        fun appReference(): SwipeParams = SwipeParams().also {
+            it.muX = 0.016; it.muY = 0.111; it.sbX = 0.064; it.sbY = 0.142; it.sX = 0.181; it.sY = 0.268; it.sStart = 0.237; it.startMuX = -0.002; it.startMuY = -0.023
+            it.endShift = 0.190; it.sAlong = 0.417; it.sPerp = 0.288; it.kappa = 0.0; it.trans = doubleArrayOf(0.126, 0.816, 0.029, 0.029)
         }
         fun parse(text: String): SwipeParams {
             val p = SwipeParams()

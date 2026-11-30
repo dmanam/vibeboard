@@ -6,7 +6,8 @@ import dev.vibeboard.engine.decode.KeyboardGeometry
 /**
  * The on-device model's re-ranking of a swipe's best candidates (docs/engine-swipe.md, "The model re-ranks swipes"). The form is the tapped words'
  * mixture (CascadeRule.mixScore) with its own weights, because a swipe's shape evidence is not a tap's touch evidence:
- *   score = shape log-likelihood + ngramWeight x the decoder's language-model score + modelWeight x the model's whole-word log probability.
+ *   score = shape log-likelihood + ngramWeight x the decoder's background language-model score + userWeight x what the user's own words add to it
+ *           + modelWeight x the model's whole-word log probability.
  * Without the model the order is the decoder's own: language model + alpha x shape, i.e. shape + (1 / alpha) x language model.
  * Fitted on the development users of the How-We-Swipe data with the sentence context, judged on its held-out test users (SwipeDump.kt of :engine-eval).
  */
@@ -16,17 +17,20 @@ object SwipeMix {
     /** the weights for a model without fitted swipe weights (the catalog of known models has its own, llm ModelProfiles) */
     const val NGRAM_WEIGHT = 0.3
     const val MODEL_WEIGHT = 1.4
+    /** weight of what the user's own words add to the language-model score ([SwipeCandidate.logLm] - [SwipeCandidate.logLmBase]), as CascadeRule.MIX_USER for tapped words */
+    const val USER_WEIGHT = dev.vibeboard.engine.decode.CascadeRule.MIX_USER
 
-    fun score(c: SwipeCandidate, model: Double, ngramWeight: Double = NGRAM_WEIGHT, modelWeight: Double = MODEL_WEIGHT): Double =
-        c.logLik + ngramWeight * c.logLm + modelWeight * model
+    fun score(c: SwipeCandidate, model: Double, ngramWeight: Double = NGRAM_WEIGHT, modelWeight: Double = MODEL_WEIGHT, userWeight: Double = USER_WEIGHT): Double =
+        c.logLik + ngramWeight * c.logLmBase + userWeight * (c.logLm - c.logLmBase) + modelWeight * model
 
     /**
      * [cands] (the decoder's order, best first) ordered by the mixture with the model's scores [model] (one per candidate). Null when the answer does not
      * fit (another count, or a candidate the model could not score): then the decoder's order stands. Ties keep the decoder's order.
      */
-    fun rerank(cands: List<SwipeCandidate>, model: DoubleArray, ngramWeight: Double = NGRAM_WEIGHT, modelWeight: Double = MODEL_WEIGHT): List<SwipeCandidate>? {
+    fun rerank(cands: List<SwipeCandidate>, model: DoubleArray, ngramWeight: Double = NGRAM_WEIGHT, modelWeight: Double = MODEL_WEIGHT,
+               userWeight: Double = USER_WEIGHT): List<SwipeCandidate>? {
         if (cands.isEmpty() || model.size != cands.size || model.any { !it.isFinite() }) return null
-        val sc = DoubleArray(cands.size) { score(cands[it], model[it], ngramWeight, modelWeight) }
+        val sc = DoubleArray(cands.size) { score(cands[it], model[it], ngramWeight, modelWeight, userWeight) }
         return cands.indices.sortedWith(compareByDescending<Int> { sc[it] }.thenBy { it }).map { cands[it] }
     }
 }

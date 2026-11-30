@@ -5,12 +5,15 @@ import dev.vibeboard.engine.decode.KeyboardGeometry
 import dev.vibeboard.engine.decode.LanguageModel
 import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.decode.Sym
+import dev.vibeboard.engine.personal.PersonalLm
 import kotlin.math.exp
 import kotlin.math.max
 
 /** One ranked word: [logLik] = log P(trace | word), [logLm] = log P(word | context), [score] = logLm + alpha * logLik, [posterior] among the list. */
 class SwipeCandidate(val word: String, val logLik: Double, val logLm: Double, val score: Double, var posterior: Double = 0.0,
-                     /** true if the word came from the user's lexicon */ val user: Boolean = false)
+                     /** true if the word came from the user's lexicon */ val user: Boolean = false,
+                     /** the background's share of [logLm]: without the personal weight ([PersonalLm]) and the stored frequency of a user word; the rest is the user's own words' part */
+                     val logLmBase: Double = logLm)
 
 /** Words the search found for one trace, before the language model: [lex] index 0 = main lexicon, 1 = user lexicon. */
 class Shortlist(val trace: Resampled, val words: List<String>, val lexOf: IntArray, val wordIdx: IntArray, val searchCost: DoubleArray, val tokens: Long)
@@ -254,16 +257,18 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
 
     /**
      * Ranks the shortlist with a language model. A word from the user's lexicon gets at least its user-lexicon unigram probability (the main
-     * language model knows nothing of names and slang). Posteriors are normalized over the shortlist.
+     * language model knows nothing of names and slang). With a [PersonalLm] the user's own word and pair counts weigh in as they do for tapped words;
+     * [SwipeCandidate.logLmBase] keeps the score without anything learned from the user. Posteriors are normalized over the shortlist.
      */
     fun rank(sl: Shortlist, logLik: DoubleArray, context: List<String>, lm: LanguageModel, alpha: Double = params.alpha): List<SwipeCandidate> {
         val lms = lm.score(context, sl.words)
+        val base = (lm as? PersonalLm)?.lastBase?.takeIf { it.size == lms.size } ?: lms
         val out = ArrayList<SwipeCandidate>(sl.words.size)
         for (i in sl.words.indices) {
             if (logLik[i] == Double.NEGATIVE_INFINITY) continue
             var l = lms[i]
             if (sl.lexOf[i] == 1) l = max(l, tries[1].lex.lp[sl.wordIdx[i]])
-            out += SwipeCandidate(sl.words[i], logLik[i], l, l + alpha * logLik[i], user = sl.lexOf[i] == 1)
+            out += SwipeCandidate(sl.words[i], logLik[i], l, l + alpha * logLik[i], user = sl.lexOf[i] == 1, logLmBase = base[i])
         }
         out.sortByDescending { it.score }
         if (out.isNotEmpty()) {

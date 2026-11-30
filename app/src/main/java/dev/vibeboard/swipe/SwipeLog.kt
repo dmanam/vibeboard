@@ -24,7 +24,7 @@ object SwipeLog {
     // model (field "model")
     const val MODEL_NONE = 0; const val MODEL_SKIPPED = 1; const val MODEL_TIMEOUT = 2; const val MODEL_KEPT = 3; const val MODEL_CHANGED = 4
     // outcome
-    const val OUT_UNKNOWN = 0; const val OUT_KEPT = 1; const val OUT_REPLACED = 2; const val OUT_DELETED = 3; const val OUT_RETYPED = 4; const val OUT_RESWIPED = 5
+    const val OUT_UNKNOWN = 0; const val OUT_KEPT = 1; const val OUT_REPLACED = 2; const val OUT_DELETED = 3; const val OUT_RETYPED = 4; const val OUT_RESWIPED = 5; const val OUT_FIXED = 6
     // start_kind
     const val START_UNKNOWN = -1; const val START_DETECTED = 0; const val START_GUARD_MOVED = 1; const val START_GUARD_TIMER = 2; const val START_GUARD_POPUP = 3
 
@@ -33,7 +33,15 @@ object SwipeLog {
         "final_shape_100", "final_lm_100", "len_100", "duration_ms", "speed_100", "speed_first_100", "speed_last_100", "points", "start_edge", "end_edge",
         "start_popup", "start_kind", "start_ms", "longpress_ms", "trimmed", "posture", "posture_one_100", "personal", "user_cands")
     val CAND = listOf("shape_100", "lm_100", "model_100", "user", "strip")
-    val FIELDS: List<String> = HEAD + (0 until CANDS).flatMap { c -> CAND.map { "c${c}_$it" } }
+    /** schema 48, at the end so that rows of schema 42 stay readable ([padded]): the part of a candidate's lm_100 that comes from the user's own words */
+    val TAIL = (0 until CANDS).map { "c${it}_user_lm_100" }
+    val FIELDS: List<String> = HEAD + (0 until CANDS).flatMap { c -> CAND.map { "c${c}_$it" } } + TAIL
+    /** a stored row with this version's fields (a row without the [TAIL] gets [NONE] there); null: not a row */
+    fun padded(r: IntArray): IntArray? = when (r.size) {
+        FIELDS.size -> r
+        FIELDS.size - TAIL.size -> r.copyOf(FIELDS.size).also { it.fill(NONE, r.size, it.size) }
+        else -> null
+    }
     private val IX = HEAD.withIndex().associate { it.value to it.index }
     fun ix(name: String): Int = IX[name] ?: error(name)
 
@@ -82,6 +90,7 @@ object SwipeLog {
             r[o + 2] = model?.scores?.getOrNull(c)?.let { r100(it) } ?: NONE
             r[o + 3] = if (cands[c].user) 1 else 0
             r[o + 4] = strip.indexOf(cands[c].word)
+            r[FIELDS.size - TAIL.size + c] = r100(cands[c].logLm - cands[c].logLmBase)
         }
         return r
     }

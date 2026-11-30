@@ -5,12 +5,14 @@ import dev.vibeboard.collect.Timing
 import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.collect.VbTouch
 import dev.vibeboard.collect.KeyGeometry
+import dev.vibeboard.collect.Keep
 import dev.vibeboard.engine.decode.AssetLm
 import dev.vibeboard.engine.decode.KeyboardGeometry
 import dev.vibeboard.engine.decode.LanguageModel
 import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.decode.NgramAsset
 import dev.vibeboard.engine.decode.UnigramLm
+import dev.vibeboard.engine.personal.PersonalLm
 import dev.vibeboard.engine.swipe.SwipeCandidate
 import dev.vibeboard.engine.swipe.SwipeDecoder
 import dev.vibeboard.engine.swipe.SwipeEnds
@@ -45,8 +47,10 @@ import java.util.Locale
  * nothing, so the strip and the floating preview stay empty during the gesture). It reads the lexicon, the n-gram asset and the snapshot of
  * the user's words that the tap decoder keeps ([DecoderShadow]; the user trie is rebuilt only at idle moments, never from here), decodes the
  * trace with the geometry of the keyboard that is shown, and returns the best three words in the user's form. InputLogic commits the first
- * one (vbCommitSwipe). Privacy: the trace of the last swipe is held in memory until its outcome is known (the next key, pick or swipe), then
- * reduced to the 25 sums of [SwipeSums] if the swipe was kept (and the collection gating allows it) and dropped; nothing else of it is kept.
+ * one (vbCommitSwipe). The language model is the tapped words' (the n-gram with the user's own word and pair counts on top, [PersonalLm]).
+ * Privacy: the trace of a swipe is held in memory until its outcome is known (two more words committed, or the field's end, as for the taps; a swiped word
+ * changed by hand before that is not kept as it was), then reduced to the 25 sums of [SwipeSums] if the collection gating allows it, and dropped; nothing
+ * else of it is kept.
  */
 object SwipeTyping {
     const val BEAM = 400
@@ -83,39 +87,39 @@ object SwipeTyping {
     /** the defaults (section 3 of docs/engine-swipe.md) with the app's beam */
     fun params() = SwipeParams().also { it.beam = BEAM }
 
-    // ---- personal parameters (vb_swipe_personal): fitted at idle moments from the stored sums, picked up by the next swipe
+    // ---- personal parameters (vb_swipe_personal): fitted at idle moments from the stored sums (older weeks fade, [SwipeSums.faded]), picked up by the next swipe
 
     /** the parameters fitted from the user's kept swipes; null: the defaults */
     @Volatile var personal: SwipeParams? = null; private set
-    /** kept swipes behind [personal] (0: defaults) */
+    /** kept swipes behind [personal], after the fading of older weeks (0: defaults) */
     @Volatile @JvmStatic var personalSwipes = 0; private set
-    @Volatile private var fittedFrom = -1.0
+    /** the sums [personal] was fitted from; null: not fitted yet (an empty array: fitted from nothing) */
+    @Volatile private var fittedFrom: DoubleArray? = null
     private val fitting = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** An idle moment (field ended, keyboard hidden): refits off the main thread if the stored sums changed. Never during typing. */
     @JvmStatic fun idleMoment() {
-        finishDeleted()
         val sv = Settings.getValues() ?: return
         if (!sv.mVbTyping.swipeTyping || !sv.mVbTyping.swipePersonal) return
         if (!fitting.compareAndSet(false, true)) return
         VbCollect.background(Runnable {
-            try { refit(VbCollect.data()?.stats?.swipeSumsTotal()) } finally { fitting.set(false) }
+            try { refit(VbCollect.data()?.stats?.swipeSumsForFit()) } finally { fitting.set(false) }
         })
     }
 
     /** Fits [sums] (null: none) unless they are the ones the current fit came from. */
     @JvmStatic fun refit(sums: DoubleArray?) {
-        val n = sums?.getOrNull(SwipeSums.N) ?: 0.0
-        if (n == fittedFrom) return
+        val key = sums ?: DoubleArray(0)
+        if (fittedFrom?.contentEquals(key) == true) return
         val t0 = System.nanoTime()
         val r = if (sums == null) null else SwipePersonal.fit(sums, params())
         if (r == null || r.fallback) { personal = null; personalSwipes = 0 } else { personal = r.params; personalSwipes = r.swipes }
-        fittedFrom = n
+        fittedFrom = key.clone()
         Timing.record(T_FIT, (System.nanoTime() - t0) / 1e6f, 1)
     }
 
     /** The collected data was erased: the parameters fitted from it go too. */
-    @JvmStatic fun forgetPersonal() { personal = null; personalSwipes = 0; fittedFrom = -1.0; pending = null; last = null; afterDelete = null }
+    @JvmStatic fun forgetPersonal() { personal = null; personalSwipes = 0; fittedFrom = null; pending = null; last = null; afterDelete = null; earlier = null; synchronized(waiting) { waiting.clear() } }
 
     private fun current(): SwipeParams {
         val sv = Settings.getValues()
@@ -123,11 +127,18 @@ object SwipeTyping {
     }
     private val defaults = params()
 
-    // ---- the last swipe, until its outcome is known (memory only: dropped at the outcome, never stored)
+    // ---- the last swipes, until their outcome is known (memory only: dropped at the outcome, never stored)
 
     private class Decoded(val trace: SwipeTrace, val geometry: KeyboardGeometry, val keyGeometry: KeyGeometry?, val params: SwipeParams, val words: List<String>,
                           /** the decoder's whole ranked list (memory only, for the final word's rank) and the swipe's row of numbers (null: not collected) */
-                          val all: List<SwipeCandidate> = emptyList(), val row: IntArray? = null, val context: List<String> = emptyList())
+                          val all: List<SwipeCandidate> = emptyList(), val row: IntArray? = null, val context: List<String> = emptyList(),
+                          /** whether the taps' statistics were collected at the swipe, and the gate's ticket then: nothing is learned later from a swipe of a private field */
+                          val collect: Boolean = false, val ticket: Int = -1) {
+        /** the form with capitals the user gave the swiped word with Shift ([LearnedCapitals.swipedForm]); null: none */
+        @Volatile var capital: String? = null
+        /** the swipe deleted right before this one, if its candidates hold this word: it was meant for the word that is kept in its place */
+        @Volatile var earlier: Decoded? = null
+    }
     @Volatile private var last: Decoded? = null
     @Volatile private var pending: Decoded? = null
     /** the last finished swipe gave no word (InputLogicHandler then hands the previous strip to the commit: it must commit nothing) */
@@ -157,7 +168,7 @@ object SwipeTyping {
         // the strip's words in strip order, for the outcome; the row's strip columns follow what is shown
         d.row?.let { r -> for (c in 0 until minOf(SwipeLog.CANDS, d.all.size)) r[SwipeLog.HEAD.size + c * SwipeLog.CAND.size + 4] = raw.indexOf(d.all[c].word) }
         d.row?.let { r -> r[SwipeLog.ix("committed")] = d.all.indexOfFirst { it.word == raw[0] } }
-        last = Decoded(d.trace, d.geometry, d.keyGeometry, d.params, raw, d.all, d.row, d.context)
+        last = Decoded(d.trace, d.geometry, d.keyGeometry, d.params, raw, d.all, d.row, d.context, d.collect, d.ticket)
         return SuggestedWords(out, null, out[0], true, false, false, inputStyle, sequenceNumber)
     }
 
@@ -193,7 +204,11 @@ object SwipeTyping {
             if (d.userLex !== uw) d.userLex = uw
             var m = lm
             if (m == null || lmLex !== lexicon || lmAsset !== parts.asset) {
-                m = parts.asset?.let { AssetLm(it, lexicon, parts.chars) } ?: UnigramLm(lexicon, parts.chars)
+                // the tapped words' language model (LiveDecoder.newDecoder): the background with the user's own words on top; with the store switched off, not loaded or
+                // not allowed here the scores are the background's exactly. An instance of its own (scratch state), used under [lock] only
+                val base: LanguageModel = parts.asset?.let { AssetLm(it, lexicon, parts.chars) } ?: UnigramLm(lexicon, parts.chars)
+                val uni = UnigramLm(lexicon, parts.chars)
+                m = PersonalLm(base, { w -> uni.lp(w) }, lexicon) { dev.vibeboard.personal.VbPersonal.modelForUse() }
                 lm = m; lmLex = lexicon; lmAsset = parts.asset
             }
             // a word swipe that runs on to the space bar means the word, then the space: the way down to the bar is not part of the word (the commit adds the
@@ -219,7 +234,7 @@ object SwipeTyping {
                 1.0 - dev.vibeboard.collect.VbPosture.posterior()[0], if (params === defaults) 0 else personalSwipes)
         } catch (_: Throwable) { null } else null
         SwipeLog.lastStart = null
-        return Decoded(found.trace, kg, found.keyGeometry, params, ranked.map { it.word }, found.all, row, context)
+        return Decoded(found.trace, kg, found.keyGeometry, params, ranked.map { it.word }, found.all, row, context, VbCollect.collectingTaps(), Keep.ticket())
     }
 
     private class Found(val trace: SwipeTrace, val all: List<SwipeCandidate>, val keyGeometry: KeyGeometry?, val trimmed: Int)
@@ -249,50 +264,130 @@ object SwipeTyping {
 
     // ---- what became of a swiped word (InputLogic reports, main thread): counters, and the sums of a kept swipe
 
-    @JvmStatic fun committed() { finishDeleted(); pending = last; last = null; count(C_MADE); dev.vibeboard.collect.VbPosture.onSwipe() }
+    @JvmStatic @JvmOverloads fun committed(capital: String? = null) {
+        finishDeleted()
+        pending = last?.also { it.capital = capital; it.earlier = earlier }
+        last = null; earlier = null
+        count(C_MADE); dev.vibeboard.collect.VbPosture.onSwipe()
+    }
 
-    /** the word stayed (slot 1) or the strip's second or third word replaced it: its swipe is kept, for that word */
-    @JvmStatic fun kept(slot: Int) {
+    /** a swipe that was kept, for [word] (lower case as in the lexicon), until [WINDOW] more words were committed; [row] null: nothing to log (its row is written) */
+    private class Waiting(val d: Decoded, val word: String, val slot: Int, var later: Int, val row: IntArray?) {
+        /** the word was re-opened or deletion into it began: the next committed word says what became of it */
+        var reopened = false
+    }
+    private val waiting = ArrayDeque<Waiting>()
+    /** words committed after a kept swipe before it teaches (as the taps' labels wait, Collector.advanceWindow) */
+    const val WINDOW = 2
+
+    /**
+     * The word stayed (slot 1) or the strip's second or third word replaced it: its swipe is kept, for that word, and waits for [WINDOW] more words before it
+     * teaches anything. [recommitted]: the kept word is about to be committed again (a strip pick), which is no later word.
+     */
+    @JvmStatic @JvmOverloads fun kept(slot: Int, recommitted: Boolean = false) {
         count(keptCounter(slot))
         val d = pending ?: return
         pending = null
         val word = d.words.getOrNull(slot - 1)
-        d.row?.let { r ->
-            SwipeLog.outcome(r, if (slot <= 1) SwipeLog.OUT_KEPT else SwipeLog.OUT_REPLACED, if (slot <= 1) 0 else slot,
-                if (word == null) -2 else d.all.indexOfFirst { it.word == word }, slot - 1)
+        if (word == null) { d.row?.let { SwipeLog.outcome(it, SwipeLog.OUT_REPLACED, slot, -2, slot - 1); submit(it) }; return }
+        synchronized(waiting) { waiting.addLast(Waiting(d, word, slot, if (recommitted) -1 else 0, d.row)) }
+    }
+
+    /** The swiped [text] was re-opened as the composing word, or the user began to delete into it: what is committed next says whether it stays (main thread). */
+    @JvmStatic fun reopened(text: CharSequence?) {
+        val w = text?.toString()?.trim()?.lowercase(Locale.ROOT) ?: return
+        synchronized(waiting) { waiting.lastOrNull { it.word == w }?.reopened = true }
+    }
+
+    /** The window of [x] is over: the swipe taught its word (a re-opened one whose fate is unknown teaches nothing). */
+    private fun settle(x: Waiting) {
+        if (x.reopened) { x.row?.let { SwipeLog.outcome(it, SwipeLog.OUT_FIXED, 0, -2, -2); submit(it) }; return }
+        x.row?.let { r ->
+            SwipeLog.outcome(r, if (x.slot <= 1) SwipeLog.OUT_KEPT else SwipeLog.OUT_REPLACED, if (x.slot <= 1) 0 else x.slot, x.d.rankOf(x.word), x.slot - 1)
             submit(r)
         }
-        if (word == null) return
+        learn(x.d, x.word)
+        x.d.earlier?.let { e -> if (e.meant(x.word)) learn(e, x.word) }
+        if (x.slot <= 1) x.d.capital?.let { if (Keep.allowed(x.d.ticket)) LearnedCapitals.swipeKept(it) }
+    }
+
+    /** [w] was committed in place of the kept word of [x], changed by hand: the trace was meant for [w] if the search had found it, else it teaches nothing. */
+    private fun fixed(x: Waiting, w: String) {
+        x.row?.let { SwipeLog.outcome(it, SwipeLog.OUT_FIXED, 0, x.d.rankOf(w), x.d.words.indexOf(w)); submit(it) }
+        if (w != x.word && x.d.rankOf(w) >= 0) learn(x.d, w)
+    }
+
+    private fun Decoded.rankOf(w: String) = all.indexOfFirst { it.word == w }
+    /** whether this swipe, which was not kept, was meant for [w]: among the words the search found for the trace, and not the one that was rejected */
+    private fun Decoded.meant(w: String) = rankOf(w) >= 0 && w != words.getOrNull(0)
+
+    /** The sums of [d]'s trace for [word]: the same gating as every other statistic, at the swipe and now; nothing is computed otherwise. */
+    private fun learn(d: Decoded, word: String) {
         val g = d.keyGeometry ?: return
-        if (!VbCollect.collectingTaps()) return            // the same gating as every other statistic: nothing is computed otherwise
-        val job = Runnable { SwipeSums.of(d.trace, word, d.geometry, d.params)?.let { VbCollect.swipeKept(g, it, inlineForTest) } }
+        if (!d.collect || !Keep.allowed(d.ticket) || !VbCollect.collectingTaps()) return
+        val job = Runnable { SwipeSums.of(d.trace, word, d.geometry, defaults)?.let { if (Keep.allowed(d.ticket)) VbCollect.swipeKept(g, it, inlineForTest) } }
         if (inlineForTest) job.run() else VbCollect.background(job)
     }
 
-    /** Backspace right after the swipe removed the word: it contributes nothing to the fit; its row waits for the word typed or swiped in its place */
+    /** The waiting swipes are decided now, and the last one ([andLast]) counts as kept: the field ends or was emptied (a send), the keyboard hides. */
+    private fun flush(andLast: Boolean) {
+        if (andLast && pending != null) kept(1)
+        val all = synchronized(waiting) { waiting.toList().also { waiting.clear() } }
+        for (x in all) settle(x)
+        finishDeleted()
+    }
+
+    /** The cursor was moved by something else than typing. [emptied]: the field lost its text (a send). Otherwise the last swipe's fate is unknown: it teaches nothing. */
+    @JvmStatic fun cursorMoved(emptied: Boolean) {
+        if (!emptied) { pending?.row?.let { submit(it) }; pending = null }
+        flush(emptied)
+    }
+
+    /** Backspace right after the swipe removed the word: it teaches nothing for that word; it waits for the word typed or swiped in its place, which it teaches if the search had found it */
     @JvmStatic fun deleted() {
         finishDeleted()
         val d = pending
         pending = null
-        if (d?.row != null) { SwipeLog.outcome(d.row, SwipeLog.OUT_DELETED, 0, -2, -2); afterDelete = d }
+        if (d != null) { d.row?.let { SwipeLog.outcome(it, SwipeLog.OUT_DELETED, 0, -2, -2) }; afterDelete = d }
         count(C_DELETED); count(keptCounter(0))
     }
 
     /** a deleted swipe whose row waits for the next word (memory only) */
     @Volatile private var afterDelete: Decoded? = null
+    /** a deleted swipe whose candidates hold the word just swiped in its place, until that swipe's [committed] */
+    @Volatile private var earlier: Decoded? = null
 
     /**
      * A word was committed (VbCollect.onCommit, main thread): if a swiped word was just deleted, this is what came in its place: typed by taps or
-     * swiped again ([batch]). Its rank among the deleted swipe's candidates goes into that swipe's row; if the search had not found it, whether it is in
+     * swiped again ([batch]), and the words kept before see one more word. Its rank among the deleted swipe's candidates goes into that swipe's row; if the search had not found it, whether it is in
      * the lexicons and its shape and language-model scores for that trace (computed off the main thread). The word itself is not kept.
      */
     @JvmStatic fun wordCommitted(word: String, batch: Boolean) {
+        val w = word.trim().lowercase(Locale.ROOT)
+        val isWord = w.isNotEmpty() && w.all { it.isLetter() || it == '\'' }
+        val done = ArrayList<Waiting>()
+        synchronized(waiting) {
+            // a re-opened swiped word: committed as it was it goes on waiting; anything else is what it was changed into
+            val x = waiting.lastOrNull { it.reopened }
+            if (x != null && x.word == w) x.reopened = false
+            else if (x != null) { waiting.remove(x); done += x }
+            for (o in waiting) if (o !== x) o.later++
+            while (waiting.isNotEmpty() && waiting.first().later >= WINDOW && !waiting.first().reopened) done += waiting.removeFirst()
+        }
+        for (x in done) if (x.reopened) fixed(x, w) else settle(x)
+        afterDeleted(w, isWord, batch)
+    }
+
+    private fun afterDeleted(w: String, isWord: Boolean, batch: Boolean) {
         val d = afterDelete ?: return
         afterDelete = null
+        if (isWord && d.meant(w)) {
+            if (batch) earlier = d   // taught if the swipe in its place is kept (committed, settle)
+            else synchronized(waiting) { waiting.addLast(Waiting(d, w, 0, 0, null)) }
+        }
         val r = d.row ?: return
-        val w = word.trim().lowercase(Locale.ROOT)
-        if (w.isEmpty() || w.any { !it.isLetter() && it != '\'' }) { submit(r); return }   // not a word (punctuation, digits): the row stays "deleted"
-        val rank = d.all.indexOfFirst { it.word == w }
+        if (!isWord) { submit(r); return }   // not a word (punctuation, digits): the row stays "deleted"
+        val rank = d.rankOf(w)
         SwipeLog.outcome(r, if (batch) SwipeLog.OUT_RESWIPED else SwipeLog.OUT_RETYPED, 0, rank, d.words.indexOf(w))
         if (rank >= 0) { submit(r); return }
         val job = Runnable {
@@ -313,7 +408,8 @@ object SwipeTyping {
         val dec = decoder ?: return Triple(false, null, null)
         val inLex = dec.lex.indexOf(w) >= 0 || (dec.userLex?.indexOf(w) ?: -1) >= 0
         val shape = dec.shapeOf(d.trace, w)?.takeIf { it.isFinite() }
-        val lmScore = lm?.score(d.context, listOf(w))?.getOrNull(0)?.takeIf { it.isFinite() }
+        // the background alone: a personal weight is relative to the other candidates, there are none here
+        val lmScore = ((lm as? PersonalLm)?.base ?: lm)?.score(d.context, listOf(w))?.getOrNull(0)?.takeIf { it.isFinite() }
         Triple(inLex, shape, lmScore)
     }
 
@@ -321,8 +417,8 @@ object SwipeTyping {
     /** tests: the rows that would have been stored */
     @JvmField val rowsForTest = java.util.Collections.synchronizedList(ArrayList<IntArray>())
 
-    /** An idle moment or a field's end: a deleted swipe's row waits no longer. */
-    @JvmStatic fun fieldEnded() = finishDeleted()
+    /** A field's end or the keyboard hidden: nothing waits longer (before the collection's own field end, which closes the gate). */
+    @JvmStatic fun fieldEnded() = flush(true)
 
     private fun count(name: String) {
         if (name != C_MADE && name != C_NO_RESULT) outcomesForTest.add(name)
@@ -331,7 +427,7 @@ object SwipeTyping {
 
     fun reset() {
         synchronized(lock) { decoder = null; decLex = null; decGeom = null; decParams = null; lm = null; lmLex = null; lmAsset = null; geomKb = null; geom = null; keyGeom = null }
-        last = null; pending = null; afterDelete = null; rowsForTest.clear()
+        last = null; pending = null; afterDelete = null; earlier = null; synchronized(waiting) { waiting.clear() }; rowsForTest.clear()
     }
 }
 

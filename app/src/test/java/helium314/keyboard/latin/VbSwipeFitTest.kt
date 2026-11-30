@@ -91,21 +91,23 @@ class VbSwipeFitTest : VbInputHarness() {
         latinIME.onEndBatchInput(trace(word, dyP)); handleMessages()
     }
 
-    /** [n] swipes, each kept (settled by the next swipe; the last one by a typed letter) */
+    /** [n] swipes, each kept (a swipe teaches once two more words were committed: the last one after the two typed words) */
     private fun keptSwipes(n: Int, dyP: Double = 0.0) {
         repeat(n) { swipe(words[it % words.size], dyP) }
-        type("x"); type(" ")
+        type("x y ")
     }
 
     private fun storedSwipes() = stats.swipeSumsTotal()?.get(SwipeSums.N)?.toInt() ?: 0
 
-    @Test fun eachKeptSwipeIsStoredAtOnce() {
+    @Test fun eachKeptSwipeIsStoredOnceTwoMoreWordsCame() {
         keptSwipes(9)
         assertEquals(9, storedSwipes())
         assertEquals(0, VbCollect.swipeBatchSizeForTest())
         assertEquals(9, stats.swipeLog.size)
         assertTrue(stats.swipeLog.all { it.size == SwipeLog.FIELDS.size && it[SwipeLog.ix("outcome")] == SwipeLog.OUT_KEPT })
-        swipe("hello"); type("x")                                         // the tenth
+        swipe("hello"); type("x ")                                        // the tenth: one word is not enough
+        assertEquals(9, storedSwipes())
+        type("y ")
         assertEquals(10, storedSwipes())
         assertEquals(0, VbCollect.swipeBatchSizeForTest())
         assertEquals(1, stats.swipeSums.size)
@@ -115,9 +117,8 @@ class VbSwipeFitTest : VbInputHarness() {
         repeat(9) { swipe(words[it]) }
         swipe("world"); backspace()                                       // the ninth is kept by this swipe; this one is deleted
         assertEquals(0, VbCollect.swipeBatchSizeForTest())
-        assertEquals(9, storedSwipes())
-        swipe("money"); type("x")
-        assertEquals(10, storedSwipes())
+        swipe("money"); type("x y ")
+        assertEquals(10, storedSwipes())                                  // nine and "money"; nothing for the deleted one
     }
 
     @Test fun aStripPickCountsForThePickedWord() {
@@ -125,8 +126,43 @@ class VbSwipeFitTest : VbInputHarness() {
         val s = strip
         assertTrue(s.size >= 2, "$s")
         pick(s[1])
-        assertEquals(1, storedSwipes())
+        type("x "); assertEquals(0, storedSwipes())                       // the picked word's own commit is no later word
+        type("y "); assertEquals(1, storedSwipes())
         assertEquals(SwipeLog.OUT_REPLACED, stats.swipeLog.single()[SwipeLog.ix("outcome")])
+    }
+
+    @Test fun aSwipeFixedByHandBeforeTwoMoreWordsDoesNotTeachTheWrongWord() {
+        swipe("hello")
+        type("x "); repeat(2) { backspace() }                             // back to "hello "
+        repeat(6) { backspace() }                                         // and the word itself goes
+        type("paris "); type("x y ")
+        assertEquals(0, storedSwipes())                                   // "paris" is no word the search found for the trace of "hello"
+        assertEquals(SwipeLog.OUT_FIXED, stats.swipeLog.single()[SwipeLog.ix("outcome")])
+    }
+
+    @Test fun theLastSwipeOfAFieldIsKeptWhenTheFieldEnds() {
+        swipe("hello"); swipe("world")
+        assertEquals(0, storedSwipes())
+        SwipeTyping.fieldEnded()                                          // what VbCollect.fieldEnded calls before the collection's own field end
+        assertEquals(2, storedSwipes())
+    }
+
+    @Test fun aSwipeWaitingWhenIncognitoIsSwitchedOnTeachesNothing() {
+        swipe("hello")
+        dev.vibeboard.collect.Keep.setPrivate(true)
+        SwipeTyping.fieldEnded()
+        dev.vibeboard.collect.Keep.setPrivate(false)
+        assertEquals(0, storedSwipes())
+        assertEquals(0, stats.swipeLog.size)
+    }
+
+    @Test fun rowsOfSchema42AreReadWithTheNewColumnsEmpty() {
+        val old = IntArray(SwipeLog.FIELDS.size - SwipeLog.TAIL.size) { it }
+        val r = assertNotNull(SwipeLog.padded(old))
+        assertEquals(SwipeLog.FIELDS.size, r.size)
+        assertEquals(old.toList(), r.toList().take(old.size))
+        assertTrue(r.drop(old.size).all { it == SwipeLog.NONE })
+        assertNull(SwipeLog.padded(IntArray(3)))
     }
 
     @Test fun nothingInPasswordOrIncognitoFields() {

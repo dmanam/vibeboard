@@ -38,6 +38,8 @@ class WordMemory {
         val contextBefore: String,
         /** made outside the composing path ([rememberCorrection]): the strip shows the word and the typed string even without candidates */
         val forced: Boolean = false,
+        /** a swiped word ([onSwipe]): it has no touch points to restore (a trace is never kept here) */
+        val swiped: Boolean = false,
     )
 
     // newest first
@@ -115,6 +117,21 @@ class WordMemory {
     }
 
     /**
+     * A swiped word was committed after [contextBefore] (the text in front of it): going back to it shows the words the swipe had in the strip ([suggested], its first
+     * word the committed one). Words only, no trace.
+     */
+    fun onSwipe(sv: SettingsValues, word: String, suggested: SuggestedWords, contextBefore: CharSequence?) {
+        if (!sv.mVbTyping.wordMemory || sv.mInputAttributes.mIsPasswordField || contextBefore == null || word.isEmpty() || word.length > MAX_WORD_LENGTH) return
+        if (jumped) clear()
+        val candidates = suggested.suggestedWordInfoList.toList()
+        if (candidates.firstOrNull()?.word != word) return
+        val ctx = contextBefore.toString().takeLast(CONTEXT_CHARS)
+        entries.removeAll { it.typed == word && it.contextBefore == ctx }
+        entries.add(0, Entry(word, word, Kind.PICKED, InputPointers(MAX_WORD_LENGTH), candidates, candidates[0], true, InputStyle.RECORRECTION, ctx, swiped = true))
+        while (entries.size > MAX_WORDS) entries.removeAt(entries.size - 1)
+    }
+
+    /**
      * The composer was just set to [wordText] by the stock resume code (typed word with key center coordinates).
      * If this is a remembered word, restores the touch data (if the text is the typed string), marks the composer and
      * returns the suggestions to show; otherwise null.
@@ -139,7 +156,7 @@ class WordMemory {
             return null
         }
         jumped = false
-        if (wordText == entry.typed) {
+        if (wordText == entry.typed && !entry.swiped) {
             composer.inputPointers.copy(entry.pointers)
         }
         composer.setCursorPositionWithinWord(cursorCodePoints)

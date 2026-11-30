@@ -121,7 +121,8 @@ object LiveDecoder {
     /** 28: with the learned decision weights acting, a word of one or two letters needs the same margin as without them (the class margin plus the short margin; before, the class margin was left out: 2.5 / 1.0 instead of 3.0 / 1.5; docs section "Learner state across versions"); the cascade's unsure window for a literal of one or two letters sits on that same margin (CascadeRule.unsure took the class margin alone), so the model is asked about a slightly different set of short words; a word typed after a sign (/test) is protected from its second kept use or a restore, not from its first (VbPersonal.tokenKnown) */
     /** 29: the decoder's touch model takes its heavy tail from public taps (4 % x 4, was 4 % x 3) and its per-letter move rates use the letters and doubled letters per word of the public text (4.8 / 0.09, were 4.3 / 0.3) (docs section "Constants from public data") */
     /** 30: swipes only: the likelihood fitted for ranking, a speed-dependent tolerance, stray points and a second search pass when the first finds no word (docs/engine-swipe.md section 10); taps unchanged */
-    const val RULE_VERSION = 30
+    /** 31: swipes only: the user's own word and pair counts weigh in (PersonalLm, with their own weight in the model's mixture), the personal fit is compared with the population's estimates from the same sums and fades (docs/engine-swipe.md section 11); taps unchanged */
+    const val RULE_VERSION = 31
     /**
      * The first rule version whose word features (the decoder's touch and language-model terms of each reading against the typed string) are those of today:
      * the learner of the decision weights keeps statistics gathered under any version from here to [RULE_VERSION] (dev.vibeboard.collect.VbLearner.sameWordBasis).

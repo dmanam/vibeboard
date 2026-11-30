@@ -143,6 +143,30 @@ class VbSwipeModelTest : VbInputHarness() {
         assertNotEquals(AdaptiveWait.Kind.NO_HISTORY, SwipeModel.answerTimes.plan(0f, SwipeModel.WAIT_MS).kind)
     }
 
+    @Test fun theUsersOwnWordsRankSwipesAndOnlyWhereTheStoreMayBeUsed() {
+        SwipeModel.readyForTest = false                                     // the decoder's order alone
+        dev.vibeboard.personal.VbPersonal.inlineForTest = true
+        dev.vibeboard.personal.VbPersonal.lockedForTest = false
+        dev.vibeboard.personal.VbPersonal.resetForTest()
+        dev.vibeboard.personal.VbPersonal.init(latinIME)
+        try {
+            swipe("to")
+            assertEquals("to ", text)                                       // an empty store: the background's order
+            val m = dev.vibeboard.personal.VbPersonal.model
+            repeat(3000) { m.observe("too", null, null, 480_000L) }         // a user who writes "too" and never "to"
+            setText("")
+            swipe("to")
+            assertEquals("too ", text)
+            latinIME.prefs().edit { putBoolean(helium314.keyboard.latin.settings.Settings.PREF_KEY_USE_PERSONALIZED_DICTS, false) }
+            setText("")
+            swipe("to")
+            assertEquals("to ", text)                                       // personalized suggestions off: the store is not read
+        } finally {
+            latinIME.prefs().edit { putBoolean(helium314.keyboard.latin.settings.Settings.PREF_KEY_USE_PERSONALIZED_DICTS, true) }
+            dev.vibeboard.personal.VbPersonal.resetForTest(); dev.vibeboard.personal.VbPersonal.lockedForTest = null; dev.vibeboard.personal.VbPersonal.inlineForTest = false
+        }
+    }
+
     @Test fun aSwipeThatRunsOnToTheSpaceBarIsTheWordAndOneSpace() {
         // "hello", then down from o over l on to the space bar
         swipe("hello", listOf(864.0 to 450.0, 700.0 to 560.0, 600.0 to 640.0, 560.0 to 660.0))

@@ -326,6 +326,7 @@ object VbCollect {
     } catch (_: Throwable) { 0 }
 
     @JvmStatic fun fieldEnded() = safe { r ->
+        try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}   // the swiped words still waiting are decided while the field's gate is open
         dev.vibeboard.engine.KeyPriors.urlField = false
         dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
@@ -338,6 +339,7 @@ object VbCollect {
     }
 
     @JvmStatic fun keyboardHidden() = safe { r ->
+        try { dev.vibeboard.swipe.SwipeTyping.fieldEnded() } catch (_: Throwable) {}
         dev.vibeboard.engine.KeyViz.fieldClosed()
         dev.vibeboard.engine.KeyPriors.invalidate(dev.vibeboard.engine.KeyPriors.WHY_FIELD); dev.vibeboard.shadow.SpaceRepair.invalidate(); dev.vibeboard.shadow.StrayJoin.invalidate()
         r.collector.keyboardHidden()

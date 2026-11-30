@@ -92,7 +92,9 @@ class VbSwipeLogTest : VbInputHarness() {
     @Test fun aKeptSwipeWritesItsRowWithTheTraceNumbers() {
         swipe("hello")
         assertTrue(SwipeTyping.rowsForTest.isEmpty())        // the outcome is not known yet
-        swipe("world")                                       // the next swipe settles the first word
+        swipe("world")                                       // the next swipe settles the first word, which waits for two more words
+        assertTrue(SwipeTyping.rowsForTest.isEmpty())
+        swipe("quiet")
         assertEquals(1, SwipeTyping.rowsForTest.size)
         val r = SwipeTyping.rowsForTest[0]
         assertEquals(SwipeLog.FIELDS.size, r.size)
@@ -113,6 +115,7 @@ class VbSwipeLogTest : VbInputHarness() {
         val s = strip
         assertTrue(s.size >= 2, "$s")
         pick(s[1])
+        SwipeTyping.fieldEnded()
         val r = SwipeTyping.rowsForTest.single()
         assertEquals(SwipeLog.OUT_REPLACED, r.f("outcome")); assertEquals(2, r.f("outcome_slot")); assertEquals(1, r.f("final_strip"))
         assertTrue(r.f("final_rank") >= 1, r.toList().toString())
@@ -159,7 +162,7 @@ class VbSwipeLogTest : VbInputHarness() {
     }
 
     @Test fun aRowHoldsNoLetters() {
-        swipe("quiet"); swipe("went")
+        swipe("quiet"); swipe("went"); swipe("hello")
         val r = SwipeTyping.rowsForTest.single()
         // every element is a number of the row's own fields; no column carries a character code
         assertEquals(SwipeLog.FIELDS.size, r.size)

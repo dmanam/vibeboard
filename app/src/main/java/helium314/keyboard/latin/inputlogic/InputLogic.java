@@ -189,6 +189,7 @@ public final class InputLogic {
         mWordComposer.restartCombining(combiningSpec);
         resetComposingState(true /* alsoResetLastComposedWord */);
         mVbWordMemory.clear(); // vibeboard: new field
+        mVbSwipeWord = null; // vibeboard: the last swipe was decided with its field (SwipeTyping.fieldEnded)
         dev.vibeboard.personal.VbPersonal.startField(); // vibeboard: the personal store keeps the previous field's last word
         dev.vibeboard.typing.LearnedCorrections.startField(); // vibeboard
         mVbHeldBackspace.end(); // vibeboard
@@ -246,6 +247,7 @@ public final class InputLogic {
         resetComposingState(true);
         mInputLogicHandler.reset();
         mVbWordMemory.clear(); // vibeboard: keyboard hides
+        mVbSwipeWord = null; // vibeboard
         dev.vibeboard.personal.VbPersonal.endField(); // vibeboard
         dev.vibeboard.typing.LearnedCorrections.endField(); // vibeboard
         mVbHeldBackspace.end(); // vibeboard
@@ -647,11 +649,14 @@ public final class InputLogic {
         if (SpaceState.PHANTOM == mSpaceState) insertAutomaticSpaceIfOptionsAndTextAllow(sv);
         mSpaceState = SpaceState.NONE;
         mWordComposer.setBatchInputWord(word);
+        final CharSequence vbBefore = mConnection.getTextBeforeCursor(40, 0);
+        final String vbCapital = vbSwipedCapital(sv, word, vbBefore);
         commitChosenWord(sv, word, suggestedWords.getInfo(0), LastComposedWord.COMMIT_TYPE_DECIDED_WORD, LastComposedWord.NOT_A_SEPARATOR);
+        mVbWordMemory.onSwipe(sv, word, suggestedWords, vbBefore);
         final boolean spaced = vbInsertAutoSpace(sv, VB_SPACE_SWIPE, false) == VB_SPACE_ADDED;
         mConnection.endBatchEdit();
         mLatinIME.mHandler.setSuggestions(suggestedWords); // the strip was set before the commit, when an empty field showed the start suggestions
-        dev.vibeboard.swipe.SwipeTyping.committed();
+        dev.vibeboard.swipe.SwipeTyping.committed(vbCapital);
         if (spaced) {
             mVbAutoSpace.armSwipe();
             mVbSwipeWord = word;
@@ -661,6 +666,13 @@ public final class InputLogic {
         }
         keyboardSwitcher.updateShiftState(getCurrentAutoCapsState(sv), getCurrentRecapitalizeState());
         return true;
+    }
+
+    // vibeboard: the capital form the user gave a swiped word with Shift, where learned capitals may learn (the conditions of vbLearnCapitals); null: none
+    private String vbSwipedCapital(final SettingsValues sv, final String word, final CharSequence before) {
+        if (!sv.mVbTyping.getLearnedCapitals() || before == null || !sv.needsToLookupSuggestions() || sv.mIncognitoModeEnabled || !sv.mUsePersonalizedDicts
+                || mConnection.hasSlowInputConnection()) return null;
+        return dev.vibeboard.typing.LearnedCapitals.swipedForm(word, mWordComposer.getCapitalizedMode(), () -> dev.vibeboard.typing.LearnedCapitals.isSentenceStart(before));
     }
 
     // vibeboard: the swiped word stays (anything but Backspace or a strip pick came next)
@@ -699,7 +711,7 @@ public final class InputLogic {
             dev.vibeboard.swipe.SwipeTyping.kept(1);
             return;
         }
-        dev.vibeboard.swipe.SwipeTyping.kept(slot);
+        dev.vibeboard.swipe.SwipeTyping.kept(slot, true);
         mConnection.deleteTextBeforeCursor(word.length() + 1);
         if (slot != 1) unlearnWord(word, sv, DictionaryFacilitator.UnlearnEvent.REVERT);
         mSpaceState = SpaceState.NONE;
@@ -781,6 +793,7 @@ public final class InputLogic {
 
         mVbWordMemory.onCursorJump(); // vibeboard
         mVbSwipeWord = null; // vibeboard
+        dev.vibeboard.swipe.SwipeTyping.cursorMoved(newSelStart == 0 && newSelEnd == 0 && oldSelStart > 0 && !mConnection.hasTextAfterCursor()); // vibeboard
         if (newSelStart == 0 && newSelEnd == 0) { // vibeboard: the field is empty or the cursor is at its start: nothing of earlier text may act on what comes next
             // the editor emptied the field after it held text (a send): the text, from the connection's cache, may stay in memory as the model's context
             if (oldSelStart > 0 && dev.vibeboard.predict.VbPredict.prevMessageWanted() && !mConnection.hasTextAfterCursor())
@@ -1914,6 +1927,7 @@ public final class InputLogic {
             CharSequence selection = mConnection.getSelectedText(0);
             if (!TextUtils.isEmpty(selection)) {
                 dev.vibeboard.personal.VbPersonal.onFixed(selection.toString()); // vibeboard
+                dev.vibeboard.swipe.SwipeTyping.reopened(selection); // vibeboard
                 unlearnWord(selection.toString(), sv, DictionaryFacilitator.UnlearnEvent.BACKSPACE);
             }
             int numCharsDeleted = mConnection.getExpectedSelectionEnd() - mConnection.getExpectedSelectionStart();
@@ -2138,6 +2152,7 @@ public final class InputLogic {
             String wordBeingDeleted = getWordAtCursor(settingsValues);
             if (!TextUtils.isEmpty(wordBeingDeleted)) {
                 dev.vibeboard.personal.VbPersonal.onFixed(wordBeingDeleted); // vibeboard: a committed word changed by hand counts against it in the personal store
+                dev.vibeboard.swipe.SwipeTyping.reopened(wordBeingDeleted); // vibeboard: so does a swiped one against its trace
                 unlearnWord(wordBeingDeleted, settingsValues, DictionaryFacilitator.UnlearnEvent.BACKSPACE);
                 return true;
             }
@@ -2750,6 +2765,7 @@ public final class InputLogic {
                     : dev.vibeboard.typing.Handles.namePrefix(vbBefore.subSequence(0, vbBefore.length() - numberOfCharsInWordBeforeCursor), vbKind));
         }
         VbCollect.composingRestarted(typedWordString); // vibeboard
+        dev.vibeboard.swipe.SwipeTyping.reopened(typedWordString); // vibeboard: a swiped word re-opened: the next commit says what became of it
         mWordComposer.setCursorPositionWithinWord(typedWordString.codePointCount(0, numberOfCharsInWordBeforeCursor));
         mConnection.setComposingRegion(expectedCursorPosition - numberOfCharsInWordBeforeCursor,
                 expectedCursorPosition + word.getNumberOfCharsAfterCursor());

@@ -156,6 +156,29 @@ class VbSwipeTypingTest : VbInputHarness() {
         dev.vibeboard.typing.LearnedCapitals.model.clear()
     }
 
+    @Test fun aWordSwipedWithShiftTeachesItsCapitals() {
+        dev.vibeboard.typing.LearnedCapitals.model.clear()
+        setText("so ")
+        repeat(3) {
+            FakeKeyboard.element = KeyboardElement.ALPHABET_MANUAL_SHIFTED
+            swipe("paris")
+            FakeKeyboard.element = KeyboardElement.ALPHABET
+            swipe("hello"); swipe("world")                             // two more words: kept
+        }
+        assertEquals("Paris", dev.vibeboard.typing.LearnedCapitals.formFor("paris"))
+        repeat(6) { swipe("hello") }
+        assertEquals(null, dev.vibeboard.typing.LearnedCapitals.formFor("hello"))  // without Shift nothing is learned
+        dev.vibeboard.typing.LearnedCapitals.model.clear()
+    }
+
+    @Test fun goingBackToASwipedWordShowsTheWordsItHad() {
+        swipe("hello")
+        val had = strip
+        assertTrue(had.size >= 2, "$had")
+        type("x"); backspace(); backspace()                                // over the space after the word: it is re-opened
+        assertTrue(strip.containsAll(had.take(2)), "$strip, had $had")
+    }
+
     @Test fun aSwipedWordNeverReachesTheTapDecoderOrTheCascade() {
         latinIME.prefs().edit { putBoolean(VbTypingSettings.PREF_DECODER_CORRECTS, true); putBoolean(VbTypingSettings.PREF_DECODER_CASCADE, true) }
         setText("")

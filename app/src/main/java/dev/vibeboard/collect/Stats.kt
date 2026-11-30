@@ -271,6 +271,13 @@ class StatsStore(private val random: Random = Random()) {
         return t
     }
 
+    /** The sums the personal swipe fit is made from: every profile, older weeks faded ([dev.vibeboard.engine.swipe.SwipeSums.faded]); null if there are none. */
+    @Synchronized fun swipeSumsForFit(): DoubleArray? {
+        val byWeek = HashMap<Int, DoubleArray>()
+        for ((k, a) in swipeSums) { val t = byWeek.getOrPut(k.week) { DoubleArray(a.size) }; for (i in t.indices) t[i] += a.getOrElse(i) { 0.0 } }
+        return dev.vibeboard.engine.swipe.SwipeSums.faded(byWeek)
+    }
+
     /** One finished near-edge observation. */
     @Synchronized fun addNearEdge(k: EdgeKey, deleted: Boolean) {
         if (!Keep.allowed()) return // nothing is kept from a private field ([Keep])

@@ -179,7 +179,7 @@ Schema 13. `{"fields": [...], "rows": [...]}`, rows `[profile, week, n, sum_inv_
 sum_w, sum_start_x, sum_start_y, sum_start_norm2, sum_end_along, sum_end_along2, sum_end_perp2, moves_stay, moves_1, moves_2, moves_3, ll_kappa_0 .. ll_kappa_5]`:
 the personal swipe statistics (setting `vb_swipe_personal`, used only with `vb_swipe_typing`), additive sums over kept swipes from which the swipe decoder's personal
 parameters are fitted (docs/engine-swipe.md 8.1; `dev.vibeboard.engine.swipe.SwipeSums`). Per kept swipe (the swiped word stayed, or the strip's second or third word
-replaced it; a swipe deleted by Backspace right after adds nothing), the trace is aligned to the kept word's path with the parameters in use, and these numbers are added,
+replaced it, and two more words were committed or the field ended without a change by hand; schema 48: a swipe that was deleted or changed is added for the word that came in its place if the decoder had found that word, else not at all), the trace is aligned to the kept word's path with the default parameters (schema 47 and before: those in use), and these numbers are added,
 all in key pitches: `n` 1; `sum_inv_w` 1/W (W = the trace's effective number of points, its length in pitches); the global offset of the trace from the path (x, y) and
 its square; the weighted squared deviations around that offset (x, y) and W; the touch-down point's deviation (x, y) and its squared norm; the lift-off point's
 deviation along the last direction of motion, its square, and the squared deviation across it; the counts of the four alignment moves (stay, advance 1, 2, 3 path
@@ -192,7 +192,7 @@ no letter, no order, no time and no text is in a row. Until schema 41 the sums w
 
 Same gating as the taps: only where the touch statistics are collected (nothing in password, incognito or no-learning fields, nothing with collection off, nothing
 while the incognito switch is on). "Erase collected data" removes the rows and the parameters fitted from them. The fit (`SwipePersonal`) runs off
-the main thread at idle moments (field end, keyboard hidden) from all rows added up; the decoder takes the new parameters at the next swipe. Settings > Vibeboard data
+the main thread at idle moments (field end, keyboard hidden) from all rows, older weeks faded (half-life four weeks with data; schema 48); the decoder takes the new parameters at the next swipe. Settings > Vibeboard data
 shows how many kept swipes are behind the current fit (0 below 10: the defaults).
 
 ### touch.counters
@@ -262,8 +262,9 @@ does not exist, a word without a path).
 - `model`: 0 no model, no context or no answer; 1 skipped (the wait plan expected the answer too late); 2 timeout; 3 answered in time, order kept;
   4 answered in time and changed the first word. `model_wait_ms`: how long the swipe waited for it.
 - `committed`: the decoder's rank of the word that was committed (the strip's first word; above 0 when the model reordered).
-- `outcome`: 1 kept; 2 replaced by a strip word (`outcome_slot` 2 or 3); 3 deleted by Backspace right after, with nothing (no word) typed in its
-  place before the field ended or the next swipe; 4 deleted and a word typed by taps in its place; 5 deleted and swiped again.
+- `outcome`: 0 unknown (schema 48: the cursor was moved right after the swipe); 1 kept; 2 replaced by a strip word (`outcome_slot` 2 or 3); 3 deleted by Backspace right after, with nothing (no word) typed in its
+  place before the field ended or the next swipe; 4 deleted and a word typed by taps in its place; 5 deleted and swiped again; 6 (schema 48) kept at first,
+  then changed by hand before two more words were committed (`final_rank`: the word it was changed into, -2 unknown).
 - `final_rank`: the final word's place in the decoder's whole ranked list (0 = the decoder's first word; -1 not found by the search at all;
   -2 unknown). For outcome 4 and 5 the final word is the next word committed after the delete. `final_strip`: its place in the strip (0..2; -1 not
   shown). For a final word the search did not find (`final_rank` -1): `final_in_lexicon` (1 in the main or the user's lexicon), `final_shape_100`
@@ -278,6 +279,7 @@ does not exist, a word without a path).
   `personal` (kept swipes behind the personal swipe parameters in use, 0 the defaults); `user_cands` (candidates from the user's words).
 - per candidate `c0` .. `c4` in the decoder's order: `shape_100` (shape log-likelihood), `lm_100` (the decoder's language-model score),
   `model_100` (the model's whole-word log probability when it answered in time), `user` (1 from the user's words), `strip` (place in the strip, -1).
+- at the end of the row (schema 48; `-99999` in older rows): `c0_user_lm_100` .. `c4_user_lm_100`, the part of `lm_100` that comes from the user's own words (0: none).
 
 Counters (no schema change): `swipe.guard.timer_moving` / `swipe.guard.timer_resting` (what the long-press timer found on a letter or digit while
 gestures were handled: a swipe starting, or a long press); `longpress.letter` (long presses on a letter or digit that stayed long presses, counted at

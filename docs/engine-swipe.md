@@ -646,3 +646,63 @@ the decoder before (the old values as a parameter file) and after, the failure t
 and the tap replay. Modes: `hwsclass` (SwipeClassify.kt), `classtab` (SwipeClassTab.kt; `compare=A,B alpha2=0.75` for decoders with another
 alpha, `csys=ngram+model wn= wm= wn2= wm2=` for the model mixture, `fit=1` for the per-swipe alpha and mixture weight fits), `shapefit`,
 `tapreplay` (SwipeTapReplay.kt).
+
+## 11. Learning on a par with taps (branch swipe-parity, rule version 31, export schema 48)
+
+What tapped words learned and swiped words did not, what was done about it, and what was left out on evidence.
+
+### 11.1 The user's own words rank swipes
+
+Until now the decoder ranked with the n-gram alone; the personal store reached swipes only as a trie of words outside the lexicon. The language model
+is now the tapped words' `PersonalLm` (an instance of its own, same gating: `VbPersonal.modelForUse`). In the model's mixture (`SwipeMix`) the part the
+user's words add (`logLm - logLmBase`) has its own weight, `USER_WEIGHT` = `CascadeRule.MIX_USER` (0.5): **taken from the taps, not fitted for swipes**
+(no model was at hand for the fit).
+
+Measured (`swipewriters`, SwipeWriterEval.kt): the 29 public writers of engine-decoder.md (IRC 2012, 15,000 words or more); the store learns the words before
+word 10,000, the next 1,500 are swiped. 72 to 74 % of the swipes are real How-We-Swipe traces of the same word by a random test participant, the rest are
+simulated. Both systems have the user-word trie; beam 400, no model; 95 % interval over writers.
+
+| words learned | swipes | n-gram top-1 | personal top-1 | difference | top-3 difference | fixed / broken | writers better / worse |
+|---|---|---|---|---|---|---|---|
+| 100 | 38,654 | 83.31 | 83.35 | +0.03 [0.01, 0.06] | +0.00 | 24 / 11 | 11 / 3 |
+| 1,000 | 38,832 | 83.10 | 83.35 | +0.25 [0.16, 0.35] | +0.07 | 202 / 105 | 23 / 3 |
+| 10,000 | 39,287 | 83.08 | 83.82 | +0.74 [0.62, 0.86] | +0.22 | 482 / 191 | 29 / 0 |
+
+The trace and the writer are different people, and chat text is not a phone's text.
+
+### 11.2 The personal shape fit did not help; its reference was wrong
+
+Section 4.5 measured `SwipeFit` (several rounds, per-key offsets). The app runs `SwipePersonal` (one step on the sums), which nothing had measured
+(`hwspersonal`, SwipePersonalEval.kt, does, under the app's rule of which swipes are kept). It compared a user with `mlReference`, estimated under another alignment
+and from every swipe, kept or not; under the app's own alignment the population's shape sd is 0.18, not 0.32, its touch-down sd 0.24, not 0.34. So an
+average user looked far tighter than average and everybody's tolerances were narrowed. Changes: the reference is `appReference` (fit users, the app's
+sums); sums are computed under the defaults, not under the personal parameters they produce. Held-out test users, n-gram, beam 400, against no fit:
+
+| fit | 20 swipes (186 users) top-1 / top-3 | half of the user's swipes (197 users) top-1 / top-3 |
+|---|---|---|
+| before | -0.24 [-0.63, 0.21] / -0.03 [-0.23, 0.19] | -0.37 [-0.88, 0.18] / -0.16 [-0.43, 0.16] |
+| shipped now | +0.13 [-0.22, 0.52] / +0.24 [0.03, 0.50] | +0.11 [-0.23, 0.54] / +0.22 [-0.04, 0.53] |
+| now, and per-key offsets | +0.29 [-0.10, 0.72] / +0.24 [-0.01, 0.53] | +0.26 [-0.13, 0.68] / +0.31 [0.02, 0.62] |
+
+So the fit no longer hurts and helps the strip a little; on this data it is not a top-1 gain, whatever section 4.5's numbers suggest. Per-key offsets add
+nothing reliable (on dev users their top-3 is worse), and they are the one statistic that would tell which keys a word used: **not collected**. A one-thumb shape
+model was already measured and dropped (engine-decoder.md, section 89). `appReference` must be estimated again when the defaults change (`hwspersonal` prints it).
+
+### 11.3 What a swipe teaches, and when
+
+- **Fading.** `SwipeSums.faded`: a week's swipes weigh 0.5^(age / 4), age in weeks with data; N becomes the effective number of swipes, so the shrinkage
+  knows how much evidence is left. Four weeks is a round value (no public data follows one swiper over weeks).
+- **Two more words.** A kept swipe teaches (and writes its row) once two more words were committed, as a tapped word's labels wait; the field's end, a
+  hidden keyboard or an emptied field (a send) decide at once. Before, the next key decided, a later fix by hand changed nothing, and the last swipe before an
+  app's own Send button was lost. Any other cursor move drops the swipe whose fate is unknown.
+- **Corrections.** A swiped word changed by hand within those two words (outcome 6), or deleted and typed or swiped again, teaches its trace for the word
+  that came in its place, if the search had found that word for the trace and the new word is kept; otherwise nothing. On the public data this is
+  neither better nor worse than kept swipes alone (`corr` against `kept`).
+- **Capitals.** A word swiped with Shift (not at a sentence start, not with an automatic capital) is an observation of the learned capitals once it is
+  kept; a swipe without Shift is none.
+- **Word memory.** Going back to a swiped word shows the words its strip had (words only; the trace is not kept).
+- **Privacy.** A trace stays in memory for up to two more words of the same field. Whether it may teach is checked at the swipe, when it is decided and when
+  the sums land (`Keep` tickets); a waiting swipe of a field that becomes private is dropped.
+
+Not on a par, by choice: per-key geometry and tap-learned offsets (11.2; a tap's offset is not known to be a swipe's), learned corrections (pairs of typed
+strings, which a swipe does not have), and the learned mixture weights (off by default for taps too; the rows of `touch.swipe_log` hold what a fit would need).

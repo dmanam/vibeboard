@@ -169,6 +169,17 @@ object LearnedCapitals {
         if (changed) CapsStore.changed()
     }
 
+    /**
+     * The form with capitals that the user gave a swiped word [word] with Shift or Caps Lock ([mode] the shift state at the swipe's start), as [classify] reads a typed one;
+     * null: no evidence (no Shift, an automatic capital, a sentence start). A swipe without Shift says nothing about case: it has no capitals to leave out, and its
+     * learned form comes from here.
+     */
+    @JvmStatic fun swipedForm(word: String, mode: CapsMode?, sentenceStart: () -> Boolean): String? =
+        if (mode != CapsMode.MANUAL && mode != CapsMode.MANUAL_LOCKED) null else (classify(word, mode, sentenceStart) as? Obs.Capital)?.form
+
+    /** A swiped word was kept in the [form] of [swipedForm] (the caller checked the gate of the swipe's own field). */
+    @JvmStatic fun swipeKept(form: String) { if (dev.vibeboard.collect.Keep.allowed() && model.observe(form, form, createIfMissing = true)) CapsStore.changed() }
+
     /** the part of [onCommit] without settings and editor: true if the model changed */
     fun observe(chosen: String, typed: String, mode: CapsMode, formsApply: Boolean = true, sentenceStart: () -> Boolean): Boolean {
         // only what the user typed is evidence: a correction or a tapped suggestion (including a learned form that was applied) is neutral

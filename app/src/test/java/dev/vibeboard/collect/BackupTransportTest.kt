@@ -12,6 +12,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** The backup copy (restore path) and the passphrase backup file. */
@@ -218,6 +219,67 @@ class BackupTransportTest {
         assertEquals(local, b.letters())
         val c = Phone("c")
         assertEquals(SecureStore.ImportResult.NOT_READY, c.store.importOlder(ByteArray(1)))
+    }
+
+    // ---- the one backup (2026-11-29): the zip carries every learned part, whatever the Android-backup switch says; an older passphrase file is still restorable
+
+    private fun allParts(a: Phone): Map<BackupTransport.Part, ByteArray> {
+        val m = LinkedHashMap<BackupTransport.Part, ByteArray>()
+        m[BackupTransport.Part.STATS] = a.store.transportBytes()!!; m[BackupTransport.Part.CAPS] = a.capsStore.transportBytes()!!
+        for (p in listOf(BackupTransport.Part.PERSONAL, BackupTransport.Part.CORRECTIONS, BackupTransport.Part.LEARNER)) m[p] = "synthetic ${p.name}".toByteArray()
+        return m
+    }
+
+    @Test fun theZipCarriesEveryLearnedPartEvenWithTheAndroidBackupSwitchOff() {
+        val a = Phone("a"); a.backupOn = false; a.fill(1200, 1); learnCapital(a.caps, "nasa", "NASA"); a.store.load(); a.capsStore.load()
+        val entries = assertNotNull(BackupZip.entriesOf(allParts(a), a.transport))
+        assertEquals(BackupTransport.Part.values().map { BackupZip.ENTRY_DIR + it.fileName }.toSet(), entries.map { it.first }.toSet(), "one entry per part the passphrase file could hold")
+        assertEquals(0, a.copies(), "nothing is left on the phone: the entries are made in memory")
+        // a new phone restores the file: the entries land where the transport looks and are merged at the next start (the local data stays)
+        val b = Phone("b"); b.fill(200, 5); b.store.load(); b.capsStore.load(); val local = b.letters()
+        for ((name, bytes) in entries) assertTrue(BackupZip.restoreInto(b.dir, name, bytes.inputStream()), name)
+        assertTrue(BackupTransport.Part.values().all { b.copyOf(it).exists() })
+        assertTrue(b.transport.importPending(BackupTransport.Part.STATS, b.store)); assertTrue(b.transport.importPending(BackupTransport.Part.CAPS, b.capsStore))
+        assertEquals(a.letters() + local, b.letters()); assertEquals("NASA", b.caps.learnedForm("nasa"))
+        // an entry that is no part's name is refused
+        assertFalse(BackupZip.restoreInto(b.dir, BackupZip.ENTRY_DIR + "../evil", ByteArray(3).inputStream()))
+    }
+
+    @Test fun theSamePartsGoIntoTheZipAndIntoThePassphraseFile() {
+        val a = Phone("a"); a.fill(800, 3); a.store.load(); a.capsStore.load()
+        val parts = allParts(a)
+        val zip = assertNotNull(BackupZip.entriesOf(parts, a.transport)).associate { it.first.removePrefix(BackupZip.ENTRY_DIR) to it.second }
+        val file = assertIs<BackupFile.Decoded.Ok>(BackupFile.decode(pass, BackupFile.encode(pass, parts, iterations = 1000)))
+        assertEquals(file.parts.keys.map { it.fileName }.toSet(), zip.keys, "what a move needs is in the one file: the parts the passphrase file carried")
+    }
+
+    @Test fun theRestoreButtonRecognizesTheKindOfFile() {
+        val a = Phone("a"); a.fill(300, 1); a.store.load(); a.capsStore.load()
+        val passFile = BackupFile.encode(pass, parts(a), iterations = 1000)
+        assertEquals(BackupFile.Kind.PASSPHRASE, BackupFile.kindOf(passFile.copyOf(4)))
+        val zipHead = byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 3, 4)
+        assertEquals(BackupFile.Kind.ZIP, BackupFile.kindOf(zipHead))
+        assertEquals(BackupFile.Kind.ZIP, BackupFile.kindOf(byteArrayOf('P'.code.toByte(), 'K'.code.toByte(), 5, 6)))   // an empty zip
+        assertEquals(BackupFile.Kind.UNKNOWN, BackupFile.kindOf(ByteArray(4)))
+        assertEquals(BackupFile.Kind.UNKNOWN, BackupFile.kindOf(ByteArray(2) { 'P'.code.toByte() }))
+        assertEquals(BackupFile.Kind.UNKNOWN, BackupFile.kindOf("{\"a\":1}".toByteArray()))
+        // a zip made by the real writer starts with the zip signature
+        val bo = java.io.ByteArrayOutputStream(); java.util.zip.ZipOutputStream(bo).use { z -> z.putNextEntry(java.util.zip.ZipEntry("preferences.json")); z.write(1); z.closeEntry() }
+        assertEquals(BackupFile.Kind.ZIP, BackupFile.kindOf(bo.toByteArray().copyOf(4)))
+    }
+
+    @Test fun anOlderPassphraseFileStillRestoresThroughTheSameButton() {
+        // the old file of the published pre-release: recognized by its first bytes, then (and only then) opened with the passphrase and merged
+        val a = Phone("a"); a.fill(1500, 1); learnCapital(a.caps, "nasa", "NASA"); a.store.load(); a.capsStore.load()
+        val file = BackupFile.encode(pass, parts(a), iterations = 1000)
+        assertEquals(BackupFile.Kind.PASSPHRASE, BackupFile.kindOf(file.copyOf(4)))
+        val b = Phone("b"); b.fill(200, 5); b.store.load(); b.capsStore.load(); val local = b.letters()
+        assertIs<BackupFile.Decoded.WrongPassphraseOrDamaged>(BackupFile.decode("not it, not it".toCharArray(), file))   // a wrong passphrase changes nothing
+        assertEquals(local, b.letters())
+        val d = assertIs<BackupFile.Decoded.Ok>(BackupFile.decode(pass, file))
+        assertEquals(SecureStore.ImportResult.IMPORTED, b.store.importOlder(d.parts[BackupTransport.Part.STATS]!!))
+        assertEquals(SecureStore.ImportResult.IMPORTED, b.capsStore.importOlder(d.parts[BackupTransport.Part.CAPS]!!))
+        assertEquals(a.letters() + local, b.letters()); assertEquals("NASA", b.caps.learnedForm("nasa"))
     }
 
     @Test fun pbkdf2MatchesTheRfcVector() {

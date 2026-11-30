@@ -60,9 +60,9 @@ object KeyViz {
 
     @Volatile @JvmField var enabled = DEFAULT
 
-    /** "Show key shapes" (user setting, off by default, only effective with the key targets on): thin lines at the borders of the regions in effect, no text */
+    /** "Show key shapes" (user setting, on by default for a fresh install since defaults generation 3, only effective with the key targets on): thin lines at the borders of the regions in effect, no text */
     const val PREF_SHAPES = "vb_show_key_shapes"
-    const val DEFAULT_SHAPES = false
+    const val DEFAULT_SHAPES = true
     @Volatile @JvmField var shapes = DEFAULT_SHAPES
     /** debug: draw the debug overlay from the pixel-exact map (the reference, slow) instead of the borders as line work */
     const val PREF_EXACT = "vb_show_key_targets_exact"

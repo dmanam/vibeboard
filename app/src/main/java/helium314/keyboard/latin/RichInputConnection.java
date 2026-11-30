@@ -552,8 +552,10 @@ public final class RichInputConnection implements PrivateCommandPerformer {
         // never blocks or initiates IPC.
         // TODO: don't call #toString() here. Instead, all accesses to
         //  mCommittedTextBeforeComposingText should be done on the main thread.
+        final helium314.keyboard.latin.settings.SettingsValues vbSv = helium314.keyboard.latin.settings.Settings.getValues(); // vibeboard: the two "capitalize" switches (on = as before)
         return CapsModeUtils.getCapsMode(mCommittedTextBeforeComposingText.toString(), inputType,
-                spacingAndPunctuations, hasSpaceBefore);
+                spacingAndPunctuations, hasSpaceBefore,
+                vbSv == null || vbSv.mVbTyping.getAutocapMessageStart(), vbSv == null || vbSv.mVbTyping.getAutocapAfterLineBreak());
     }
 
     public int getCodePointBeforeCursor() {

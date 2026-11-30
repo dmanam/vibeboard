@@ -1004,6 +1004,7 @@ public class LatinIME extends InputMethodService implements
     public void onWindowShown() {
         dev.vibeboard.typing.EditorTrace.lifeWindow = true; dev.vibeboard.typing.EditorTrace.callback("onWindowShown", "viewStarted=" + dev.vibeboard.typing.EditorTrace.lifeView); // vibeboard
         super.onWindowShown();
+        dev.vibeboard.feedback.SystemHaptics.register(this); // vibeboard: the system's keyboard vibration and touch feedback switches, watched while the keyboard is shown
         final long vbShown = System.nanoTime(); // vibeboard
         if (isInputViewShown()) {
             mKeyboardSwitcher.onWindowShown();
@@ -1016,6 +1017,7 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onWindowHidden() {
         super.onWindowHidden();
+        dev.vibeboard.feedback.SystemHaptics.unregister(this); // vibeboard
         Log.i(TAG, "onWindowHidden");
         dev.vibeboard.typing.EditorTrace.lifeWindow = false; dev.vibeboard.typing.EditorTrace.callback("onWindowHidden", ""); // vibeboard
         VbCollect.keyboardHidden(); // vibeboard

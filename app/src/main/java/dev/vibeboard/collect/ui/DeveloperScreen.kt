@@ -90,8 +90,6 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                     enabled = dev.vibeboard.llm.LlmRuntime.modelInstalled(ctx))
                 SwitchPreference(stringResource(R.string.vb_show_key_targets_exact_title), key = dev.vibeboard.engine.KeyViz.PREF_EXACT, default = dev.vibeboard.engine.KeyViz.DEFAULT_EXACT,
                     description = stringResource(R.string.vb_show_key_targets_exact_summary))
-                SwitchPreference(stringResource(R.string.vb_show_key_shapes_title), key = dev.vibeboard.engine.KeyViz.PREF_SHAPES, default = dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES,
-                    description = stringResource(R.string.vb_show_key_shapes_summary))
                 // vibeboard: the glide between key shapes (next to the key targets setting)
                 SwitchPreference(stringResource(R.string.vb_shape_glide_title), key = dev.vibeboard.engine.KeyViz.PREF_MOTION, default = dev.vibeboard.engine.KeyViz.DEFAULT_MOTION,
                     description = stringResource(R.string.vb_shape_glide_summary))

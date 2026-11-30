@@ -33,7 +33,7 @@ class DefaultGenerationsTest {
         "vb_posture_touch" to false,   // generation 1 turned it on for fresh installs
     )
     /** the defaults of build 150 (the build before generation 2) for the two settings generation 2 changed */
-    private val build150: Map<String, Any> = build143 + mapOf("show_emoji_key" to false, "theme_colors" to "swiftkey")
+    private val build150: Map<String, Any> = build143 + mapOf("show_emoji_key" to false, "theme_colors" to "swiftkey", "vb_show_key_shapes" to false)   // 150 + generation 3 (the 0.3.0 release candidates had shapes off)
     private val active get() = DefaultGenerations.GENERATIONS.flatMap { it.changes }.filter { it.active }
 
     /** the value a setting has in an install: the stored one, else the default of the build */
@@ -132,8 +132,8 @@ class DefaultGenerationsTest {
         val p2 = DefaultGenerations.plan(withMarker, false, 5_000, 5_000)
         assertEquals(Kind.MARKED, p2.kind)
         assertTrue(p2.writes.isEmpty())
-        // a backup of generation 1 (build 150) has not seen generation 2: only that one's two settings are frozen
-        assertEquals(setOf("show_emoji_key", "theme_colors"), DefaultGenerations.plan(restored + (DefaultGenerations.MARKER to 1), false, 5_000, 5_000).writes.keys)
+        // a backup of generation 1 (build 150) has not seen generation 2 or 3: those settings are frozen
+        assertEquals(setOf("show_emoji_key", "theme_colors", "vb_show_key_shapes"), DefaultGenerations.plan(restored + (DefaultGenerations.MARKER to 1), false, 5_000, 5_000).writes.keys)
     }
 
     @Test fun theInAppRestoreOfAnOldBackupKeepsItsOldDefaults() {
@@ -215,6 +215,20 @@ class DefaultGenerationsTest {
         assertTrue(DefaultGenerations.GENERATIONS.flatMap { it.changes }.none { it.key == "vb_llm_shadow" })
     }
 
+    @Test fun theDecidedDefaultOfGeneration3() {
+        // "Show key shapes" is on for a fresh install; an install that has seen generation 2 and stores nothing for it keeps it off, one that switched it on keeps on
+        assertEquals(mapOf("vb_show_key_shapes" to true), DefaultGenerations.GENERATIONS.single { it.id == 3 }.changes.associate { it.key to it.new })
+        assertEquals(false, DefaultGenerations.GENERATIONS.single { it.id == 3 }.changes.single().old)
+        assertEquals(true, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES)
+        assertEquals(3, DefaultGenerations.CURRENT)
+        assertEquals(mapOf<String, Any>("vb_show_key_shapes" to false), DefaultGenerations.freezeWrites(mapOf(DefaultGenerations.MARKER to 2), 2))
+        assertEquals(emptyMap<String, Any>(), DefaultGenerations.freezeWrites(mapOf(DefaultGenerations.MARKER to 2, "vb_show_key_shapes" to true), 2))
+        assertEquals(DefaultGenerations.Kind.FRESH, DefaultGenerations.plan(emptyMap(), false, 1000L, 1000L).kind)
+        assertEquals(emptyMap<String, Any>(), DefaultGenerations.plan(emptyMap(), false, 1000L, 1000L).writes)   // fresh: nothing written, so the new default applies
+        assertEquals(false, DefaultGenerations.plan(mapOf("show_emoji_key" to true), false, 1000L, 1000L).writes["vb_show_key_shapes"])   // an upgrade from before generations: the old default is stored
+    }
+
+
     @Test fun theDecidedDefaultsOfGeneration2() {
         // a fresh install has the emoji key, and a keyboard that follows the system: light by day, the project's dark theme by night
         assertEquals(mapOf("show_emoji_key" to true, "theme_colors" to "light"), DefaultGenerations.GENERATIONS.single { it.id == 2 }.changes.associate { it.key to it.new })
@@ -239,9 +253,9 @@ class DefaultGenerationsTest {
         prefs.edit().clear().putString("theme_style", "Holo").putBoolean("vb_posture_touch", false).putBoolean("vb_quiet", true).commit()
         DefaultsMigration.apply(prefs, DefaultGenerations.plan(prefs.all, false, 1, 1))   // frozen install
         assertEquals(active.map { it.group }.toSet().size, DefaultsMigration.recommendedCount(prefs))
-        assertEquals(19, DefaultsMigration.recommendedCount(prefs))
+        assertEquals(20, DefaultsMigration.recommendedCount(prefs))
         val n = DefaultsMigration.useRecommended(prefs)
-        assertEquals(19, n)
+        assertEquals(20, n)
         assertEquals(0, DefaultsMigration.recommendedCount(prefs))
         // only the covered settings were cleared (posture too): the marker, an unrelated setting and quiet stay
         assertEquals(setOf("theme_style", "vb_quiet", DefaultGenerations.MARKER), prefs.all.keys)

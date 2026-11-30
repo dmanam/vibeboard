@@ -124,7 +124,8 @@ fun createPreferencesSettings(context: Context) = listOf(
                 stringResource(R.string.vb_haptic_style_vibeboard) to HapticPlanner.STYLE_VIBEBOARD,
                 stringResource(R.string.vb_haptic_style_classic) to HapticPlanner.STYLE_CLASSIC
             ),
-            Defaults.PREF_VB_HAPTIC_STYLE
+            Defaults.PREF_VB_HAPTIC_STYLE,
+            enabled = !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current)
         )
     },
     Setting(context, Settings.PREF_VB_HAPTIC_STRENGTH, R.string.vb_haptic_strength) { setting ->
@@ -135,6 +136,7 @@ fun createPreferencesSettings(context: Context) = listOf(
             default = Defaults.PREF_VB_HAPTIC_STRENGTH,
             description = { it.toInt().toString() },
             range = 1f..100f,
+            enabled = !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current),
             onValueChanged = { it?.let { s -> VbHaptics.preview(prefs.getString(Settings.PREF_VB_HAPTIC_PROFILE, Defaults.PREF_VB_HAPTIC_PROFILE), s.toInt()) } }
         )
     },
@@ -143,11 +145,12 @@ fun createPreferencesSettings(context: Context) = listOf(
         ListPreference(
             it,
             HapticPlanner.profiles.map { p -> "${p.name} (${p.kind})" to p.id },
-            Defaults.PREF_VB_HAPTIC_PROFILE
+            Defaults.PREF_VB_HAPTIC_PROFILE,
+            enabled = !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current)
         ) { id -> VbHaptics.preview(id, prefs.getInt(Settings.PREF_VB_HAPTIC_STRENGTH, Defaults.PREF_VB_HAPTIC_STRENGTH)) }
     },
     Setting(context, Settings.PREF_VB_HAPTIC_RELEASE, R.string.vb_haptic_release, R.string.vb_haptic_release_summary) {
-        SwitchPreference(it, Defaults.PREF_VB_HAPTIC_RELEASE)
+        SwitchPreference(it, Defaults.PREF_VB_HAPTIC_RELEASE, enabled = !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current))
     },
     // vibeboard
     Setting(context, Settings.PREF_VB_SLIDE_POPUP, R.string.vb_slide_popup, R.string.vb_slide_popup_summary) {
@@ -230,6 +233,7 @@ fun createPreferencesSettings(context: Context) = listOf(
     },
     Setting(context, Settings.PREF_VIBRATE_ON, R.string.vibrate_on_keypress) {
         SwitchPreference(it, Defaults.PREF_VIBRATE_ON)
+        dev.vibeboard.feedback.HapticSystemNote() // vibeboard: the system's Keyboard vibration / Touch feedback switches (Android 15 and later), when they decide
     },
     Setting(context, Settings.PREF_VIBRATE_IN_DND_MODE, R.string.vibrate_in_dnd_mode) {
         SwitchPreference(it, Defaults.PREF_VIBRATE_IN_DND_MODE)
@@ -331,6 +335,7 @@ fun createPreferencesSettings(context: Context) = listOf(
                 else stringResource(R.string.abbreviation_unit_milliseconds, it.toString())
             },
             range = -1f..100f,
+            enabled = !dev.vibeboard.feedback.HapticSettingsUi.rowsOff(LocalContext.current),
             onValueChanged = { it?.let { AudioAndHapticFeedbackManager.getInstance().vibrate(it.toLong()) } }
         )
     },

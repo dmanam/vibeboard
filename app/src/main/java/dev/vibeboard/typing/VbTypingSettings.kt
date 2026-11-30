@@ -54,6 +54,15 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
     /** the first space typed right after the automatic space of a tapped suggestion is swallowed (no second space, never a ". " from double-space-period) */
     val absorbSpaceAfterPick = prefs.getBoolean(PREF_ABSORB_SPACE_AFTER_PICK, DEFAULT_ABSORB_SPACE_AFTER_PICK)
 
+    /** under auto-capitalization: the first word typed into an empty field is capitalized (on: as before); off: it is not */
+    val autocapMessageStart = prefs.getBoolean(PREF_AUTOCAP_MESSAGE_START, DEFAULT_AUTOCAP_MESSAGE_START)
+
+    /** under auto-capitalization: the first word of a new line inside a text is capitalized (on: as before); off: it is not */
+    val autocapAfterLineBreak = prefs.getBoolean(PREF_AUTOCAP_LINE_BREAK, DEFAULT_AUTOCAP_LINE_BREAK)
+
+    /** Enter, as a line break, corrects the word being typed like any other separator (on: as before); off: the word is committed exactly as typed (see InputLogic.handleSeparatorEvent) */
+    val correctOnEnter = prefs.getBoolean(PREF_CORRECT_ON_ENTER, DEFAULT_CORRECT_ON_ENTER)
+
     /** the automatic space after . , ; : ! ? is a real space inserted at once, not a phantom space that appears with the next letter */
     val autospaceImmediate = correctsInOverridden && prefs.getBoolean(PREF_AUTOSPACE_IMMEDIATE, DEFAULT_AUTOSPACE_IMMEDIATE)
 
@@ -205,6 +214,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val PREF_WORD_MEMORY = "vb_word_memory"
         const val PREF_SPACE_AFTER_PICK = "vb_space_after_pick"
         const val PREF_ABSORB_SPACE_AFTER_PICK = "vb_absorb_space_after_pick"
+        const val PREF_AUTOCAP_MESSAGE_START = "vb_autocap_message_start"
+        const val PREF_AUTOCAP_LINE_BREAK = "vb_autocap_line_break"
+        const val PREF_CORRECT_ON_ENTER = "vb_correct_on_enter"
         const val PREF_PUNCT_EATS_TYPED_SPACE = "vb_punct_eats_typed_space"
         const val PREF_DIGITS_IN_WORDS = "vb_digits_in_words"
         const val PREF_FIX_DIGIT_SLIPS = "vb_fix_digit_slips"
@@ -287,6 +299,9 @@ class VbTypingSettings(prefs: SharedPreferences, private val inputAttributes: In
         const val DEFAULT_AUTOCORRECT_INDICATOR = false
         const val DEFAULT_SPACE_AFTER_PICK = true
         const val DEFAULT_ABSORB_SPACE_AFTER_PICK = true
+        const val DEFAULT_AUTOCAP_MESSAGE_START = true   // what the keyboard did before the switch existed
+        const val DEFAULT_AUTOCAP_LINE_BREAK = true      // ditto
+        const val DEFAULT_CORRECT_ON_ENTER = true   // what the keyboard did before the switch existed
         const val DEFAULT_AUTOSPACE_IMMEDIATE = true
         const val DEFAULT_FIX_DIGIT_SLIPS = true
         const val DEFAULT_DIGITS_IN_WORDS = true

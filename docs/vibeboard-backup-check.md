@@ -27,5 +27,5 @@ Package `dev.vibeboard.keyboard`. Everything below is `adb shell` unless stated.
 9. Different screen: repeat 6 after `wm size 1080x1800` (and `wm size reset` afterwards). The data screen then shows 2 profiles; the old
    statistics are kept under their own profile and only keys at the same place use them; the swipe sums count at once.
 10. Off check: switch the setting off, `bmgr backupnow`, uninstall, install, `bmgr restore`: no `vb_backup` folder, no learned capitals.
-11. Backup file: Make a backup file (passphrase of 8+ characters) before step 6, restore it after a fresh install (no `bmgr restore`):
-    the counts return; a wrong passphrase or a file with one byte changed shows a message and changes nothing.
+11. Backup file: make the backup under Advanced > Backup and restore (with the Android-backup switch OFF as well as ON) before step 6, restore it after a fresh install (no `bmgr restore`):
+    the counts return and the settings come back. An older passphrase file (`VBP` header) is restored through the same Restore button: it asks for the passphrase; a wrong passphrase or a file with one byte changed shows a message and changes nothing.

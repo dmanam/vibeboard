@@ -57,6 +57,18 @@ public final class CapsModeUtils {
      */
     public static int getCapsMode(final CharSequence cs, final int reqModes,
             final SpacingAndPunctuations spacingAndPunctuations, final boolean hasSpaceBefore) {
+        return getCapsMode(cs, reqModes, spacingAndPunctuations, hasSpaceBefore, true, true);
+    }
+
+    /**
+     * As above, with two exceptions to the sentence capital (vibeboard: the switches "Capitalize the first word of a message" and "Capitalize after a line break", both on by default,
+     * which is what the keyboard did before). [capMessageStart]: nothing but spaces and tabs before the cursor (the start of the text: an empty field). [capAfterLineBreak]: the
+     * cursor is on a new line (a line break, then only spaces and tabs). With one off, that place asks for no sentence capital; the modes the app asked for besides sentences
+     * (words, characters) stay as they were. A capital after a sentence end followed by a space is not touched.
+     */
+    public static int getCapsMode(final CharSequence cs, final int reqModes,
+            final SpacingAndPunctuations spacingAndPunctuations, final boolean hasSpaceBefore,
+            final boolean capMessageStart, final boolean capAfterLineBreak) {
         // Quick description of what we want to do:
         // CAP_MODE_CHARACTERS is always on.
         // CAP_MODE_WORDS is on if there is some whitespace before the cursor.
@@ -110,6 +122,7 @@ public final class CapsModeUtils {
             if (!Character.isSpaceChar(prevChar) && prevChar != Constants.CODE_TAB) break;
             j--;
         }
+        final boolean vbStartOfText = j <= 0; // vibeboard
         if (j <= 0 || Character.isWhitespace(prevChar)) {
             if (spacingAndPunctuations.mUsesGermanRules) {
                 // In German typography rules, there is a specific case that the first character
@@ -128,6 +141,7 @@ public final class CapsModeUtils {
             // There are only spacing chars between the start of the paragraph and the cursor,
             // defined as a isWhitespace() char that is neither a isSpaceChar() nor a tab. Both
             // MODE_WORDS and MODE_SENTENCES should be active.
+            if (vbStartOfText ? !capMessageStart : !capAfterLineBreak) return (TextUtils.CAP_MODE_CHARACTERS | TextUtils.CAP_MODE_WORDS) & reqModes; // vibeboard
             return (TextUtils.CAP_MODE_CHARACTERS | TextUtils.CAP_MODE_WORDS
                     | TextUtils.CAP_MODE_SENTENCES) & reqModes;
         }

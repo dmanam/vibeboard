@@ -87,38 +87,38 @@ class VbBackupAgent : BackupAgent() {
 }
 
 /**
- * The plain copies of the learned data in the settings backup file ("Backup and restore"): entries `vb_backup/<part>.vbt`, as the Android backup carries them.
- * The copies are in credential-protected storage, not in the files folder the file otherwise reads. A restore puts them back where [BackupTransport] looks; the keyboard
- * merges them into the encrypted stores at its next start (what is on the phone is never overwritten). A file from before this existed has no such entries and restores as before.
+ * The learned data in the one backup file ("Backup and restore", a zip): entries `vb_backup/<part>.vbt`, the plain copies of the learned stores as the Android backup carries them
+ * (statistics, capitals, the personal store, learned corrections, learned weights: the same five parts the older passphrase file held). The file always carries them, whatever the
+ * switch "Include learned data in Android backup" says: that switch is about Android's own backup, the file is the user's explicit act. The entries are made in memory from the
+ * stores as they are now; nothing is left on the phone. A restore puts them back where [BackupTransport] looks; the keyboard merges them into the encrypted stores at its next
+ * start (what is on the phone is never overwritten). A file from before this existed has no such entries and restores as before.
  */
 object BackupZip {
     const val ENTRY_DIR = "vb_backup/"
 
     private fun dir(ctx: Context) = File(VbCollect.credentialFilesDir(ctx), "vb_backup")
 
-    /** the copies on the phone now (empty while the switch is off: the transport deletes them) */
-    fun copies(ctx: Context): List<File> =
-        BackupTransport.Part.values().map { File(dir(ctx), it.fileName) }.filter { it.isFile }
+    /** the zip entries (name, bytes) of [parts]: one `vb_backup/<part>.vbt` copy per part, made with [transport]'s instance id; null when a copy cannot be made */
+    fun entriesOf(parts: Map<BackupTransport.Part, ByteArray>, transport: BackupTransport): List<Pair<String, ByteArray>>? =
+        parts.map { (part, bytes) -> (ENTRY_DIR + part.fileName) to (transport.encodeCopy(bytes) ?: return null) }
 
     /**
-     * Writes a fresh plain copy of every learned store into the backup directory, right now and whatever the age of the last copy, loading stores that are not loaded
-     * (blocking: background thread, before the zip is made). With the switch off the copies are deleted (the file then holds the settings only). False: the learned
-     * data could not be read (phone locked, keyboard never started in this process): the caller must stop and say so instead of making a file without it.
+     * The entries for the file, from every learned store as it is NOW, loading stores that are not loaded (blocking: background thread). Null: the learned data could not be read
+     * (phone locked, keyboard never started in this process): the caller must stop and say so instead of making a file that silently lacks it.
      */
-    fun refreshNow(ctx: Context): Boolean {
-        val transport = LearnedBackup.of(ctx)
-        if (!ctx.prefs().getBoolean(LearnedBackup.PREF, LearnedBackup.DEFAULT)) { transport.deleteAll(); return true }
+    fun entries(ctx: Context): List<Pair<String, ByteArray>>? {
         VbCollect.init(ctx)
-        val parts = VbCollect.transportParts() ?: return false
-        for ((part, bytes) in parts) if (!transport.write(part, bytes)) return false
-        return true
+        val parts = VbCollect.transportParts() ?: return null
+        return entriesOf(parts, LearnedBackup.of(ctx))
     }
 
     /** restores one entry, named [name] (`vb_backup/<part>.vbt`), from [input]; false: not a name of a part */
-    fun restore(ctx: Context, name: String, input: java.io.InputStream): Boolean {
+    fun restore(ctx: Context, name: String, input: java.io.InputStream): Boolean = restoreInto(dir(ctx), name, input)
+
+    fun restoreInto(dir: File, name: String, input: java.io.InputStream): Boolean {
         val file = name.removePrefix(ENTRY_DIR)
         if (BackupTransport.Part.values().none { it.fileName == file }) return false
-        val target = File(dir(ctx), file)
+        val target = File(dir, file)
         target.parentFile?.mkdirs()
         target.outputStream().use { input.copyTo(it) }
         return true

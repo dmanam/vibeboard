@@ -202,6 +202,7 @@ object VbPersonal {
                 val text = before.textBeforeCursor(START_READ)?.toString()
                 if (text != null) at = Boundary.beforeWord(text, word, text.length < START_READ)
                 if (at != null && at.type == Boundary.FIELD) at = Boundary.At(Boundary.FIELD, dev.vibeboard.predict.VbPredict.previousMessageLastWord())
+                if (at != null && at.type == Boundary.SENTENCE && dev.vibeboard.typing.AutospaceExceptions.isDomainEnding(word)) at = null   // "example. com": the ending of an address, not a sentence
             }
             recorder.onLearn(word, prev, restored, at?.type ?: -1, at?.before)
         } catch (_: Throwable) {}

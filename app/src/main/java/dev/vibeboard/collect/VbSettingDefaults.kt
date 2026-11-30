@@ -7,6 +7,9 @@ import helium314.keyboard.latin.settings.Defaults
 object VbSettingDefaults {
     fun all(): Map<String, Any?> = mapOf(
         "vb_absorb_space_after_pick" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK,
+        "vb_autocap_message_start" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOCAP_MESSAGE_START,
+        "vb_autocap_line_break" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOCAP_LINE_BREAK,
+        "vb_correct_on_enter" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_CORRECT_ON_ENTER,
         "vb_auto_i" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTO_I,
         "vb_autocorrect_indicator" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOCORRECT_INDICATOR,
         "vb_autospace_immediate" to dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOSPACE_IMMEDIATE,

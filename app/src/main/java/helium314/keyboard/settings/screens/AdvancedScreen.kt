@@ -256,7 +256,8 @@ fun createAdvancedSettings(context: Context) = listOf(
         }
         ListPreference(it, items, Defaults.PREF_MORE_POPUP_KEYS) { KeyboardLayoutSet.onSystemLocaleChanged() }
     },
-    Setting(context, SettingsWithoutKey.BACKUP_RESTORE, R.string.backup_restore_title) {
+    Setting(context, SettingsWithoutKey.BACKUP_RESTORE, R.string.backup_restore_title, R.string.vb_backup_one_summary,
+        keywords = "backup restore export import save file move new phone transfer settings typing history learned data vocabulary passphrase encrypted older") { // vibeboard: the one backup
         BackupRestorePreference(it)
     },
     Setting(context, Settings.PREF_TIMESTAMP_FORMAT, R.string.timestamp_format_title) { setting ->

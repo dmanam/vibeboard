@@ -109,6 +109,7 @@ public final class InputLogic {
     private String mVbSwipeWord; // vibeboard: the swiped word just committed with its automatic space (see vbCommitSwipe)
     private boolean mVbAddrPick = false; // vibeboard: a learned address is being picked (it replaces the whole token and is kept as an address)
     private int mVbAutoSpaceWordStart = -1; // vibeboard: where a word starts that follows the automatic space after a period
+    private int mVbPeriodSpaceWordStart = -1; // vibeboard: where a word starts that follows the automatic space after a period, whatever the "keep domains" setting: it follows a period the user typed no space after, so it starts no sentence (the personal store)
     private int mVbAutoIEnd = -1; // vibeboard: where the word after the period of an automatic I starts
     public Suggest mSuggest; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
     private DictionaryFacilitator mDictionaryFacilitator; // non-final for active gesture data gathering, revert when data gathering phase is done (end of 2026 latest)
@@ -801,6 +802,7 @@ public final class InputLogic {
             mVbWordMemory.clear();
             mVbAutoSpace.disarm();
             mVbAutoSpaceWordStart = -1;
+            mVbPeriodSpaceWordStart = -1;
             mVbAutoIEnd = -1;
         }
 
@@ -1537,6 +1539,7 @@ public final class InputLogic {
             // vibeboard: remember where the word starts that follows the automatic space after a period
             mVbAutoSpaceWordStart = settingsValues.mVbTyping.getAutospaceKeepDomains() && vbAfterPeriod && mConnection.getExpectedSelectionEnd() > vbCursorBefore
                     ? mConnection.getExpectedSelectionEnd() : -1;
+            mVbPeriodSpaceWordStart = vbAfterPeriod && mConnection.getExpectedSelectionEnd() > vbCursorBefore ? mConnection.getExpectedSelectionEnd() : -1;
         }
 
         if (mWordComposer.isCursorInFrontOfComposingWord()) {
@@ -1667,10 +1670,12 @@ public final class InputLogic {
             resetEntireInputState(mConnection.getExpectedSelectionStart(),
                     mConnection.getExpectedSelectionEnd(), true /* clearSuggestionStrip */);
         }
+        // vibeboard: "Correct the word when Enter is pressed" off: Enter (a line break; Shift+Enter too) commits the word exactly as typed, whatever else would act on it
+        final boolean vbEnterAsTyped = Constants.CODE_ENTER == codePoint && !settingsValues.mVbTyping.getCorrectOnEnter();
         // isComposingWord() may have changed since we stored wasComposing
         if (mWordComposer.isComposingWord()) {
             // vibeboard: automatic I and text replacements are committed even where the normal autocorrection is off
-            if ((vbAutoCorrectEnabled(settingsValues) || settingsValues.mVbTyping.mayForceCorrectionFor(mWordComposer.getTypedWord())) && ! isInlineEmojiSearchAction()) {
+            if (!vbEnterAsTyped && (vbAutoCorrectEnabled(settingsValues) || settingsValues.mVbTyping.mayForceCorrectionFor(mWordComposer.getTypedWord())) && ! isInlineEmojiSearchAction()) {
                 final String separator = shouldAvoidSendingCode ? LastComposedWord.NOT_A_SEPARATOR
                         : StringUtils.newSingleCodePointString(codePoint);
                 commitCurrentAutoCorrection(settingsValues, separator, handler);
@@ -1806,11 +1811,16 @@ public final class InputLogic {
             }
         }
 
-        vbRejoinDomain(wasComposingWord, vbTypedWord, codePoint); // vibeboard
-        vbFixAutoI(wasComposingWord, vbTypedWord, codePoint); // vibeboard
+        if (!vbEnterAsTyped) { // vibeboard
+            vbRejoinDomain(wasComposingWord, vbTypedWord, codePoint);
+            vbFixAutoI(wasComposingWord, vbTypedWord, codePoint);
+        }
         if (vbImmediateSpace && vbInsertAutoSpace(settingsValues, VB_SPACE_MARK, vbSwappedPickSpace) == VB_SPACE_ADDED) {
-            if (codePoint == Constants.CODE_PERIOD && settingsValues.mVbTyping.getAutospaceKeepDomains())
-                mVbAutoSpaceWordStart = mConnection.getExpectedSelectionEnd(); // vibeboard: where a domain ending would start
+            if (codePoint == Constants.CODE_PERIOD) {
+                mVbPeriodSpaceWordStart = mConnection.getExpectedSelectionEnd();
+                if (settingsValues.mVbTyping.getAutospaceKeepDomains())
+                    mVbAutoSpaceWordStart = mConnection.getExpectedSelectionEnd(); // vibeboard: where a domain ending would start
+            }
             // vibeboard: the mark and its space are in: the strip shows the predictions for the word that follows (after a sentence end its starts, after a comma and the like
             // the continuation of the sentence); the neutral strip set for the mark would otherwise stay until a Space is typed, which nobody types after the automatic space
             inputTransaction.setRequiresUpdateSuggestions();
@@ -2431,7 +2441,11 @@ public final class InputLogic {
             mDictionaryFacilitator.adjustConfidences(word, wasAutoCapitalized);
             return;
         }
-        dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, mVbRestoring, n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: the personal store, same gating (a restored word is known at once); the text tells the boundary before a sentence's first word
+        // vibeboard: a word that follows the automatic space after a period (the "com" of "example.com", the "bar" of "foo.bar") starts no sentence: no start is read for it
+        boolean vbJoined = mVbPeriodSpaceWordStart >= 0 && mConnection.getExpectedSelectionEnd() - word.length() == mVbPeriodSpaceWordStart;
+        if (vbJoined) { final CharSequence vbT = mConnection.getTextBeforeCursor(word.length() + 2, 0); vbJoined = vbT != null && vbT.length() == word.length() + 2 && vbT.charAt(0) == '.' && vbT.charAt(1) == ' '; }
+        mVbPeriodSpaceWordStart = -1;
+        dev.vibeboard.personal.VbPersonal.onLearn(settingsValues, word, ngramContext, mVbRestoring, vbJoined ? null : n -> mConnection.getTextBeforeCursor(n, 0)); // vibeboard: the personal store, same gating (a restored word is known at once); the text tells the boundary before a sentence's first word
         if (mVbRestoring) // vibeboard: the same gating as above, but the word is valid at once (see DictionaryFacilitator.learnRestoredWord)
             mDictionaryFacilitator.learnRestoredWord(word, wasAutoCapitalized, ngramContext, timeStampInSeconds, settingsValues.mBlockPotentiallyOffensive);
         else

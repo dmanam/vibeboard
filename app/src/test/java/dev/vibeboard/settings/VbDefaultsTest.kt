@@ -26,6 +26,9 @@ class VbDefaultsTest {
 
     private val table by lazy { listOf(
         D("vb_absorb_space_after_pick", dev.vibeboard.typing.VbTypingSettings.PREF_ABSORB_SPACE_AFTER_PICK, dev.vibeboard.typing.VbTypingSettings.DEFAULT_ABSORB_SPACE_AFTER_PICK, true),   // generation 1 (was off)
+        D("vb_autocap_line_break", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOCAP_LINE_BREAK, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOCAP_LINE_BREAK, true),
+        D("vb_autocap_message_start", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOCAP_MESSAGE_START, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOCAP_MESSAGE_START, true),
+        D("vb_correct_on_enter", dev.vibeboard.typing.VbTypingSettings.PREF_CORRECT_ON_ENTER, dev.vibeboard.typing.VbTypingSettings.DEFAULT_CORRECT_ON_ENTER, true),
         D("vb_auto_i", dev.vibeboard.typing.VbTypingSettings.PREF_AUTO_I, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTO_I, true),
         D("vb_autocorrect_indicator", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOCORRECT_INDICATOR, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOCORRECT_INDICATOR, false),
         D("vb_autospace_immediate", dev.vibeboard.typing.VbTypingSettings.PREF_AUTOSPACE_IMMEDIATE, dev.vibeboard.typing.VbTypingSettings.DEFAULT_AUTOSPACE_IMMEDIATE, true),
@@ -82,7 +85,7 @@ class VbDefaultsTest {
         D("vb_shadow_sample_every", dev.vibeboard.glue.LlmGlueCore.PREF_SHADOW_SAMPLE_EVERY, dev.vibeboard.glue.LlmGlueCore.DEFAULT_SHADOW_SAMPLE_EVERY, 4),
         D("vb_shape_legacy", dev.vibeboard.engine.KeyViz.PREF_LEGACY, dev.vibeboard.engine.KeyViz.DEFAULT, false),
         D("vb_shape_motion", dev.vibeboard.engine.KeyViz.PREF_MOTION, dev.vibeboard.engine.KeyViz.DEFAULT_MOTION, false),
-        D("vb_show_key_shapes", dev.vibeboard.engine.KeyViz.PREF_SHAPES, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES, false),
+        D("vb_show_key_shapes", dev.vibeboard.engine.KeyViz.PREF_SHAPES, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES, true),   // generation 3 (was off)
         D("vb_show_key_targets", dev.vibeboard.engine.KeyViz.PREF, dev.vibeboard.engine.KeyViz.DEFAULT, false),
         D("vb_show_key_targets_exact", dev.vibeboard.engine.KeyViz.PREF_EXACT, dev.vibeboard.engine.KeyViz.DEFAULT_EXACT, false),
         D("vb_show_key_targets_model", dev.vibeboard.engine.KeyViz.PREF_MODEL, dev.vibeboard.engine.KeyViz.DEFAULT_MODEL, false),

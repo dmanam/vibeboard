@@ -657,9 +657,9 @@ with profile ids remapped; capitals: what is on the phone is newer and wins; per
   install and is merged then deleted; the phone's own copy is left alone; a damaged copy is deleted. Written after a successful store
   save, at most once an hour, only while the setting is on; deleted when it is switched off, on "Erase collected data" and on "Forget
   learned capitals"; a restored copy is merged and deleted even when the setting is off.
-- Backup file: `"VBP"` `0x01`, iterations (int, now 600000), salt (16), IV (12), AES-256-GCM ciphertext+tag; the first 36 bytes are the
+- Backup file of the pre-release 0.3.0-rc2 (no longer made; still restored through "Backup and restore", which recognizes the header): `"VBP"` `0x01`, iterations (int, now 600000), salt (16), IV (12), AES-256-GCM ciphertext+tag; the first 36 bytes are the
   AAD; key = PBKDF2-HMAC-SHA256(passphrase UTF-8, salt, iterations) 256 bit. Plaintext: part count (byte), then per part: ordinal (byte,
-  0 statistics, 1 capitals, 2 personal store), length (int), the same bytes as the backup copy's payload. No passphrase or key is stored.
+  0 statistics, 1 capitals, 2 personal store, 3 corrections, 4 learner weights), length (int), the same bytes as the backup copy's payload. No passphrase or key is stored.
 
 ## Learned capitals (stored on the device, never exported)
 

@@ -64,15 +64,21 @@ class BackupTransport(
 
     // ---- the files
 
-    /** Writes the copy of [part] (atomically). False if it could not be written. */
-    fun write(part: Part, payload: ByteArray): Boolean = try {
+    /** The bytes of a copy of [payload] as [write] stores it and the backup file carries it: magic, this install's instance id, length, CRC-32, payload. Null if the id cannot be made. */
+    fun encodeCopy(payload: ByteArray): ByteArray? = try {
         val id = ownId(true)!!
         val out = ByteArrayOutputStream(payload.size + 40)
         DataOutputStream(out).apply { write(MAGIC); write(id); writeInt(payload.size); writeInt(crc(payload)); write(payload) }
+        out.toByteArray()
+    } catch (_: Throwable) { null }
+
+    /** Writes the copy of [part] (atomically). False if it could not be written. */
+    fun write(part: Part, payload: ByteArray): Boolean = try {
+        val bytes = encodeCopy(payload)!!
         dir.mkdirs()
         val f = file(part)
         val tmp = File(f.path + ".tmp")
-        FileOutputStream(tmp).use { it.write(out.toByteArray()); it.fd.sync() }
+        FileOutputStream(tmp).use { it.write(bytes); it.fd.sync() }
         if (tmp.renameTo(f)) true else { tmp.delete(); false }
     } catch (_: Throwable) { false }
 
@@ -196,6 +202,15 @@ object BackupFile {
     private const val SALT_BYTES = 16
     private const val IV_BYTES = 12
     private const val HEADER_BYTES = 4 + 4 + SALT_BYTES + IV_BYTES
+
+    /** What a file picked for "Restore" is, from its first bytes: the plain zip of "Backup and restore", the older passphrase file ("Make a backup file" of the pre-release), or neither. */
+    enum class Kind { ZIP, PASSPHRASE, UNKNOWN }
+
+    fun kindOf(head: ByteArray): Kind = when {
+        head.size >= 4 && head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte() && ((head[2].toInt() == 3 && head[3].toInt() == 4) || (head[2].toInt() == 5 && head[3].toInt() == 6)) -> Kind.ZIP
+        head.size >= 4 && head.copyOfRange(0, 4).contentEquals(MAGIC) -> Kind.PASSPHRASE
+        else -> Kind.UNKNOWN
+    }
 
     sealed class Decoded {
         class Ok(val parts: Map<BackupTransport.Part, ByteArray>) : Decoded()

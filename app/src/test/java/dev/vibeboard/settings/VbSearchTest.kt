@@ -12,6 +12,7 @@ import dev.vibeboard.shadow.DecoderShadow
 import dev.vibeboard.typing.VbTypingSettings
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.settings.SettingsContainer
+import helium314.keyboard.settings.SettingsWithoutKey
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -147,7 +148,7 @@ class VbSearchTest {
             "personal" to listOf(PersonalPrefs.PREF, VbTypingSettings.PREF_PERSONAL_PREDICTIONS, HitEngine.PREF),
             "completions" to listOf(VbTypingSettings.PREF_COMPLETIONS),
             "trace" to listOf(VbTypingSettings.PREF_DEBUG_EDITOR_TRACE, "vb_debug_editor_trace_file"),
-            "export" to listOf("vb_data_export", "vb_corrlog_export", "vb_backup_file_make"),
+            "export" to listOf("vb_data_export", "vb_corrlog_export", SettingsWithoutKey.BACKUP_RESTORE),
             "start suggestions" to listOf(VbScreen.START.entryKey, Settings.PREF_VB_START_ENABLED),
             "correction log" to listOf(VbScreen.CORRECTION_LOG.entryKey, "vb_corrlog_view"),
             "mixture weights" to listOf(LlmPrefs.CUSTOM_MIX, LlmPrefs.CUSTOM_MIX_NGRAM, LlmPrefs.CUSTOM_MIX_MODEL, "vb_llm_mix_reset"),
@@ -176,7 +177,7 @@ class VbSearchTest {
             "adaptive keys" to listOf(KeyPriors.MODE_PREF),
             "turn off corrections" to listOf(Settings.PREF_AUTO_CORRECTION, VbTypingSettings.PREF_DECODER_CORRECTS),
             "delete what it learned" to listOf("vb_personal_forget_all", "vb_personal_forget_day", "vb_data_caps_forget"),
-            "backup" to listOf(dev.vibeboard.collect.LearnedBackup.PREF, "vb_backup_file_make", "vb_backup_file_restore"),
+            "backup" to listOf(dev.vibeboard.collect.LearnedBackup.PREF, SettingsWithoutKey.BACKUP_RESTORE),
             "privacy" to listOf(VbScreen.DATA.entryKey, "vb_data_erase"),
             "emoji" to listOf(Settings.PREF_SHOW_EMOJI_KEY),
             "theme" to listOf(Settings.PREF_THEME_COLORS),
@@ -193,7 +194,7 @@ class VbSearchTest {
         // and a result of a Vibeboard screen opens that screen
         assertEquals(VbScreen.TYPING.route, route(KeyPriors.MODE_PREF))
         assertEquals(VbScreen.DATA.route, route(CollectPrefs.TOUCH))
-        assertEquals(VbScreen.DEVELOPER.route, route(KeyViz.PREF_SHAPES))
+        assertEquals(VbScreen.TYPING.route, route(KeyViz.PREF_SHAPES))   // next to Key targets since defaults generation 3
         assertEquals(VbScreen.MODEL.route, route(LlmPrefs.THREADS))
         for (k in listOf(LlmPrefs.CUSTOM_MIX, LlmPrefs.CUSTOM_MIX_NGRAM, LlmPrefs.CUSTOM_MIX_MODEL, "vb_llm_mix_reset")) assertEquals(VbScreen.MODEL.route, route(k), k)
         assertEquals(VbScreen.START.route, route(Settings.PREF_VB_START_ENABLED))

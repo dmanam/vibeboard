@@ -66,6 +66,7 @@ class KeyboardLayoutSet internal constructor(private val mContext: Context, priv
     }
 
     private fun getKeyboard(id: KeyboardId): Keyboard {
+        vbSyncCache()
         val ref = keyboardCache[id]
         val cachedKeyboard = ref?.get()
         if (cachedKeyboard != null) {
@@ -224,6 +225,14 @@ class KeyboardLayoutSet internal constructor(private val mContext: Context, priv
 
         fun onKeyboardThemeChanged() {
             clearKeyboardCache()
+        }
+
+        // vibeboard: the cache is keyed by the layout alone, but a setting can change the keys themselves (SelfPopup: the key's own letter in its menu). The cache is dropped when
+        // such a setting flips, whoever flipped it (its switch, a restored backup, the settings search): a keyboard built before must not be handed out after
+        private var vbCacheStamp = -1
+        private fun vbSyncCache() {
+            val stamp = dev.vibeboard.layout.SelfPopup.cacheStamp()
+            if (stamp != vbCacheStamp) { vbCacheStamp = stamp; clearKeyboardCache() }
         }
 
         private fun clearKeyboardCache() {

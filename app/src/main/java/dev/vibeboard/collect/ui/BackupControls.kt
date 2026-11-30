@@ -3,8 +3,6 @@ package dev.vibeboard.collect.ui
 
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,87 +33,62 @@ import dev.vibeboard.collect.LearnedBackup
 import dev.vibeboard.collect.VbCollect
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.utils.prefs
-import helium314.keyboard.settings.preferences.Preference
+import helium314.keyboard.settings.Setting
+import helium314.keyboard.settings.SettingsWithoutKey
+import helium314.keyboard.settings.preferences.BackupRestorePreference
 import helium314.keyboard.settings.preferences.SwitchPreference
 
-private const val MIN_PASSPHRASE = 8
-
 /**
- * The learned-data backup on the Vibeboard data screen: the switch for the Android backup copy and the two buttons of the
- * passphrase file (make, restore). The passphrase lives only in the dialog while it is typed and in the thread that uses it.
+ * The backup on the Vibeboard data screen: the switch for Android's own backup copy, and a row that opens the ONE backup ("Backup and restore", the same dialog as under
+ * Advanced). There is no separate file or passphrase here any more; an older passphrase-protected file is restored through the one Restore button
+ * ([restorePassphraseFile], asked for only when such a file is picked).
  */
 @Composable
 fun BackupControls() {
     val ctx = LocalContext.current
-    var askMake by remember { mutableStateOf(false) }
-    var askRestore by remember { mutableStateOf<Uri?>(null) }
-    var makePass by remember { mutableStateOf<CharArray?>(null) }
-
-    fun say(r: Int) = Toast.makeText(ctx, r, Toast.LENGTH_LONG).show()
-    fun onMain(block: () -> Unit) { android.os.Handler(android.os.Looper.getMainLooper()).post(block) }
-
-    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        val pass = makePass; makePass = null
-        if (uri == null || pass == null) { pass?.fill(' '); return@rememberLauncherForActivityResult }
-        Thread {
-            val (bytes, result) = VbCollect.backupFile(pass)
-            pass.fill(' ')
-            val ok = bytes != null && try { ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } != null } catch (_: Throwable) { false }
-            onMain { say(when { ok -> R.string.vb_backup_done; result == VbCollect.BackupResult.NOT_READY -> R.string.vb_backup_not_ready; else -> R.string.vb_backup_failed }) }
-        }.start()
-    }
-    val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) askRestore = uri }
-
     SwitchPreference(stringResource(R.string.vb_backup_title), key = LearnedBackup.PREF, default = LearnedBackup.DEFAULT,
         description = stringResource(R.string.vb_backup_summary))
-    Preference(name = stringResource(R.string.vb_backup_file_make), description = stringResource(R.string.vb_backup_file_make_summary), onClick = { askMake = true })
-    Preference(name = stringResource(R.string.vb_backup_file_restore), description = stringResource(R.string.vb_backup_file_restore_summary),
-        onClick = { openLauncher.launch(arrayOf("*/*")) })
+    val oneBackup = remember { Setting(ctx, SettingsWithoutKey.BACKUP_RESTORE, R.string.backup_restore_title, R.string.vb_backup_one_summary) { } }
+    BackupRestorePreference(oneBackup)
+}
 
-    if (askMake)
-        PassphraseDialog(confirm = true, onCancel = { askMake = false }) { pass ->
-            askMake = false
-            makePass = pass
-            saveLauncher.launch("vibeboard-learned.vbbackup")
+private fun onMain(block: () -> Unit) { android.os.Handler(android.os.Looper.getMainLooper()).post(block) }
+
+/**
+ * Restores an older passphrase-protected backup file ([uri], recognized by [BackupFile.kindOf]) with [pass]: the learned data is MERGED into what is on this phone (nothing
+ * already here is overwritten). The passphrase lives only in the dialog while it is typed and in the thread that uses it; it is wiped when done. Says the result in a toast.
+ */
+fun restorePassphraseFile(ctx: android.content.Context, uri: Uri, pass: CharArray) {
+    Thread {
+        val result = try {
+            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            if (bytes == null || bytes.size > 64 * 1024 * 1024) VbCollect.BackupResult.DAMAGED else VbCollect.importBackupFile(bytes, pass)
+        } catch (_: Throwable) { VbCollect.BackupResult.FAILED }
+        pass.fill(' ')
+        onMain {
+            Toast.makeText(ctx, when (result) {
+                VbCollect.BackupResult.OK -> R.string.vb_backup_imported
+                VbCollect.BackupResult.NOT_READY -> R.string.vb_backup_not_ready
+                VbCollect.BackupResult.DAMAGED -> R.string.vb_backup_damaged
+                VbCollect.BackupResult.WRONG_PASSPHRASE -> R.string.vb_backup_wrong
+                VbCollect.BackupResult.FAILED -> R.string.vb_backup_failed
+            }, Toast.LENGTH_LONG).show()
         }
-    askRestore?.let { uri ->
-        PassphraseDialog(confirm = false, onCancel = { askRestore = null }) { pass ->
-            askRestore = null
-            Thread {
-                val result = try {
-                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    if (bytes == null || bytes.size > 64 * 1024 * 1024) VbCollect.BackupResult.DAMAGED else VbCollect.importBackupFile(bytes, pass)
-                } catch (_: Throwable) { VbCollect.BackupResult.FAILED }
-                pass.fill(' ')
-                onMain {
-                    say(when (result) {
-                        VbCollect.BackupResult.OK -> R.string.vb_backup_imported
-                        VbCollect.BackupResult.NOT_READY -> R.string.vb_backup_not_ready
-                        VbCollect.BackupResult.DAMAGED -> R.string.vb_backup_damaged
-                        VbCollect.BackupResult.WRONG_PASSPHRASE -> R.string.vb_backup_wrong
-                        VbCollect.BackupResult.FAILED -> R.string.vb_backup_failed
-                    })
-                }
-            }.start()
-        }
-    }
+    }.start()
 }
 
 @Composable
-private fun PassphraseDialog(confirm: Boolean, onCancel: () -> Unit, onOk: (CharArray) -> Unit) {
+internal fun PassphraseDialog(onCancel: () -> Unit, onOk: (CharArray) -> Unit) {
     var a by remember { mutableStateOf("") }
-    var b by remember { mutableStateOf("") }
-    val valid = a.length >= MIN_PASSPHRASE && (!confirm || a == b)
+    val valid = a.isNotEmpty()   // an older file was made with a passphrase of at least 8 characters; a wrong one is reported after the attempt, nothing changes
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.vb_backup_pass_title)) },
         text = {
             Column {
-                if (confirm) Text(stringResource(R.string.vb_backup_pass_hint), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.vb_backup_pass_text), style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(a, { a = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
                     label = { Text(stringResource(R.string.vb_backup_pass_title)) })
-                if (confirm) OutlinedTextField(b, { b = it }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                    label = { Text(stringResource(R.string.vb_backup_pass_again)) })
             }
         },
         confirmButton = { TextButton(enabled = valid, onClick = { onOk(a.toCharArray()) }) { Text(stringResource(android.R.string.ok)) } },

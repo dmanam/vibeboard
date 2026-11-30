@@ -28,6 +28,7 @@ import helium314.keyboard.latin.dictionary.DictionaryInfoUtils
 fun SwitchPreference(
     setting: Setting,
     default: Boolean,
+    enabled: Boolean = true, // vibeboard: false grays the row
     allowCheckedChange: (Boolean) -> Boolean = { true },
     onCheckedChange: (Boolean) -> Unit = { }
 ) {
@@ -36,6 +37,7 @@ fun SwitchPreference(
         description = setting.description,
         key = setting.key,
         default = default,
+        enabled = enabled,
         allowCheckedChange = allowCheckedChange,
         onCheckedChange = onCheckedChange
     )

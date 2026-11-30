@@ -30,6 +30,7 @@ public final class AudioAndHapticFeedbackManager {
     private SettingsValues mSettingsValues;
     private boolean mSoundOn;
     private boolean mDoNotDisturb;
+    private java.lang.ref.WeakReference<View> mVbLastView = new java.lang.ref.WeakReference<>(null); // vibeboard: the keyboard's view of the last key haptic
 
     private static final AudioAndHapticFeedbackManager sInstance =
             new AudioAndHapticFeedbackManager();
@@ -100,11 +101,21 @@ public final class AudioAndHapticFeedbackManager {
     }
 
     public void performHapticFeedback(final View viewToPerformHapticFeedbackOn, final HapticEvent hapticEvent) {
-        if (!mSettingsValues.mVibrateOn || (mDoNotDisturb && !mSettingsValues.mVibrateInDndMode)) {
+        // vibeboard: the own switch and do-not-disturb come first; then the system's Keyboard vibration and Touch feedback switches (Android 15 and later, dev.vibeboard.feedback.HapticPolicy)
+        final dev.vibeboard.feedback.HapticPolicy.Mode vbMode = vbHapticMode(mSettingsValues);
+        if (vbMode == dev.vibeboard.feedback.HapticPolicy.Mode.NONE) {
             return;
         }
         if (hapticEvent == HapticEvent.NO_HAPTICS) {
             // Avoid surprises with the handling of HapticFeedbackConstants.NO_HAPTICS
+            return;
+        }
+        if (vbMode == dev.vibeboard.feedback.HapticPolicy.Mode.SYSTEM) {
+            // Touch feedback is off: the custom effects would be dropped by the system, so the system's standard keyboard haptic from the keyboard's own window is used
+            if (viewToPerformHapticFeedbackOn != null) {
+                mVbLastView = new java.lang.ref.WeakReference<>(viewToPerformHapticFeedbackOn);
+                viewToPerformHapticFeedbackOn.performHapticFeedback(hapticEvent.feedbackConstant);
+            }
             return;
         }
         // vibeboard: Lokey-style effects unless the classic style is selected
@@ -126,10 +137,15 @@ public final class AudioAndHapticFeedbackManager {
     // vibeboard: key-release haptic (Lokey's return haptics), same on/off and do-not-disturb rules as the key-down haptic
     public void performReleaseHaptic() {
         final SettingsValues sv = mSettingsValues;
-        if (sv == null || !sv.mVbHapticRelease || !sv.mVibrateOn || (mDoNotDisturb && !sv.mVibrateInDndMode)) {
+        if (sv == null || !sv.mVbHapticRelease || vbHapticMode(sv) != dev.vibeboard.feedback.HapticPolicy.Mode.CUSTOM) { // vibeboard: the release haptic is a Vibeboard style: not with the system's standard haptic
             return;
         }
         dev.vibeboard.feedback.VbHaptics.performRelease(sv.mVbHapticStyle, sv.mVbHapticProfile, sv.mVbHapticStrength);
+    }
+
+    private dev.vibeboard.feedback.HapticPolicy.Mode vbHapticMode(final SettingsValues sv) {
+        return dev.vibeboard.feedback.HapticPolicy.decide(android.os.Build.VERSION.SDK_INT, sv.mVibrateOn, mDoNotDisturb, sv.mVibrateInDndMode,
+                dev.vibeboard.feedback.SystemHaptics.keyboardVibration(), dev.vibeboard.feedback.SystemHaptics.touchFeedback());
     }
 
     public void onSettingsChanged(final SettingsValues settingsValues) {

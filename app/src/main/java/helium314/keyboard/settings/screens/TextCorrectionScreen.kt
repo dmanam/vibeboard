@@ -70,7 +70,10 @@ fun TextCorrectionScreen(
         if (autocorrectEnabled) Settings.PREF_AUTOCORRECT_CAPITALIZED_SUGGESTION else null,
         if (autocorrectEnabled) Settings.PREF_AUTO_CORRECT_CONFIDENCE else null,
         if (autocorrectEnabled) Settings.PREF_BACKSPACE_REVERTS_AUTOCORRECT else null,
+        VbTypingSettings.PREF_CORRECT_ON_ENTER,
         Settings.PREF_AUTO_CAP,
+        VbTypingSettings.PREF_AUTOCAP_MESSAGE_START,
+        VbTypingSettings.PREF_AUTOCAP_LINE_BREAK,
         R.string.settings_category_space,
         Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD,
         Settings.PREF_AUTOSPACE_AFTER_PUNCTUATION,
@@ -200,6 +203,29 @@ fun createCorrectionSettings(context: Context) = listOf(
         R.string.auto_cap, R.string.auto_cap_summary
     ) {
         SwitchPreference(it, Defaults.PREF_AUTO_CAP)
+    },
+    // vibeboard: Enter ends a word like Space does; off: the word is committed exactly as typed (on = what the keyboard always did)
+    Setting(context, VbTypingSettings.PREF_CORRECT_ON_ENTER,
+        R.string.vb_correct_on_enter, R.string.vb_correct_on_enter_summary
+    ) {
+        SwitchPreference(it, VbTypingSettings.DEFAULT_CORRECT_ON_ENTER)
+    },
+    // vibeboard: two exceptions to the sentence capital, shown gray while auto-capitalization is off; on = what the keyboard always did
+    Setting(context, VbTypingSettings.PREF_AUTOCAP_MESSAGE_START,
+        R.string.vb_autocap_message_start, R.string.vb_autocap_message_start_summary
+    ) { s ->
+        val ctx = LocalContext.current
+        @Suppress("UNUSED_VARIABLE") val changes = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()?.value
+        SwitchPreference(s.title, key = s.key, default = VbTypingSettings.DEFAULT_AUTOCAP_MESSAGE_START, description = s.description,
+            enabled = ctx.prefs().getBoolean(Settings.PREF_AUTO_CAP, Defaults.PREF_AUTO_CAP))
+    },
+    Setting(context, VbTypingSettings.PREF_AUTOCAP_LINE_BREAK,
+        R.string.vb_autocap_line_break, R.string.vb_autocap_line_break_summary
+    ) { s ->
+        val ctx = LocalContext.current
+        @Suppress("UNUSED_VARIABLE") val changes = (ctx.getActivity() as? SettingsActivity)?.prefChanged?.collectAsState()?.value
+        SwitchPreference(s.title, key = s.key, default = VbTypingSettings.DEFAULT_AUTOCAP_LINE_BREAK, description = s.description,
+            enabled = ctx.prefs().getBoolean(Settings.PREF_AUTO_CAP, Defaults.PREF_AUTO_CAP))
     },
     Setting(context, Settings.PREF_KEY_USE_DOUBLE_SPACE_PERIOD,
         R.string.use_double_space_period, R.string.use_double_space_period_summary

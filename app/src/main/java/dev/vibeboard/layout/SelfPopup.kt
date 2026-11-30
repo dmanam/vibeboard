@@ -25,6 +25,10 @@ object SelfPopup {
     @JvmStatic
     fun enabled(): Boolean = Settings.getValues()?.mVbSelfPopup ?: Defaults.PREF_VB_SELF_POPUP
 
+    /** what the keyboard cache must be keyed by besides the layout: changes when the switch flips ([KeyboardLayoutSet]) */
+    @JvmStatic
+    fun cacheStamp(): Int = if (enabled()) 1 else 0
+
     /**
      * The spec of the own letter of a key made from [label] (its unshifted label, null for a key that has none) with spec code [code], or null when the key
      * is no letter key: a single letter code point, no explicit code other than that letter (KeyCode.NOT_SPECIFIED means the label is the code), no icon.
@@ -42,9 +46,11 @@ object SelfPopup {
     @JvmStatic
     fun insert(popups: Array<String>?, own: String): Array<String> {
         if (popups == null || popups.isEmpty()) return arrayOf(own)
-        if (popups.contains(own)) return popups
+        val at = popups.indexOf(own)
+        if (at in 0..1) return popups   // the default entry itself, or already beside it
+        // else (not there, or further out where a slide from the default does not reach it: the popup list of some layouts and language sources holds the letter late): entry 1
         val out = ArrayList<String>(popups.size + 1)
-        out.add(popups[0]); out.add(own); for (i in 1 until popups.size) out.add(popups[i])
+        out.add(popups[0]); out.add(own); for (i in 1 until popups.size) if (i != at) out.add(popups[i])
         return out.toTypedArray()
     }
 }

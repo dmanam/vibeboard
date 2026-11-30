@@ -114,6 +114,12 @@
     <string name="auto_cap">Auto-capitalization</string>
     <!-- Description for option to enable auto capitalization of sentences -->
     <string name="auto_cap_summary">Capitalize the first word of each sentence</string>
+    <string name="vb_correct_on_enter">Correct the word when Enter is pressed</string>
+    <string name="vb_correct_on_enter_summary">On: Enter in a field where it starts a new line corrects the word you are typing, as Space does. Off: the word stays exactly as you typed it (no autocorrection, no automatic I, no text replacement, no repair); the suggestions above the keyboard still work until you press Enter. Enter as Send, Search, Go or Done already keeps the word as typed.</string>
+    <string name="vb_autocap_message_start">Capitalize the first word of a message</string>
+    <string name="vb_autocap_message_start_summary">With auto-capitalization on: the first word typed into an empty field starts with a capital. Off: it does not (a capital still follows a sentence end inside the text). Needs auto-capitalization.</string>
+    <string name="vb_autocap_line_break">Capitalize after a line break</string>
+    <string name="vb_autocap_line_break_summary">With auto-capitalization on: the first word of a new line inside a text starts with a capital. Off: it does not. Needs auto-capitalization.</string>
     <!-- Option to edit personal dictionary.-->
     <string name="edit_personal_dictionary">Personal dictionary</string>
     <!-- Name of the main dictionary, as opposed to auxiliary dictionaries (medical/entertainment/sports...) -->
@@ -1306,22 +1312,18 @@ New dictionary:
     <string name="vb_data_erase_summary">Delete everything collected and learned on this device: statistics, logs, learned capitals, your stored words, handles and addresses, learned corrections, learned weights and the correction log, the typing history of every language, the whole clipboard history (pinned clips too) and every plain copy made for the Android backup. A backup made earlier stays where it is.</string>
     <string name="vb_data_caps_count">Learned capitals: %1$d words (encrypted on this device, not in the exported logs)</string>
     <string name="vb_backup_title">Include learned data in Android backup</string>
-    <string name="vb_backup_summary">On: this app’s Android backup (Google backup and phone-to-phone transfer) carries everything: the settings, the typing history and the clipboard history the keyboard keeps (both plain files), and a plain copy of what was learned (touch statistics, learned capitals, your stored words, pairs, handles and addresses, learned corrections and learned weights), so that a new phone gets it all back. That copy is refreshed at most once an hour, so it can lag behind by up to an hour. The imported language model is not included: import it again. Off: only the settings are backed up. The copy of the learned data is protected on this phone only by Android’s file encryption, not by the keyboard’s own key.</string>
-    <string name="vb_backup_file_make">Make a backup file</string>
-    <string name="vb_backup_file_make_summary">Save the learned data to a file you choose, encrypted with a passphrase you type. The passphrase is stored nowhere: without it the file cannot be opened.</string>
-    <string name="vb_backup_file_restore">Restore from a backup file</string>
-    <string name="vb_backup_file_restore_summary">Add the learned data of a backup file to this phone. Nothing already here is overwritten.</string>
+    <string name="vb_backup_summary">On: this app’s Android backup (Google backup and phone-to-phone transfer) carries everything: the settings, the typing history and the clipboard history the keyboard keeps (both plain files), and a plain copy of what was learned (touch statistics, learned capitals, your stored words, pairs, handles and addresses, learned corrections and learned weights), so that a new phone gets it all back. That copy is refreshed at most once an hour, so it can lag behind by up to an hour. The imported language model is not included: import it again. Off: only the settings are backed up. This switch is about Android’s own backup only: the file made under Advanced > Backup and restore always carries the learned data. The copy of the learned data is protected on this phone only by Android’s file encryption, not by the keyboard’s own key.</string>
     <string name="vb_backup_pass_title">Passphrase</string>
-    <string name="vb_backup_pass_hint">At least 8 characters. It cannot be recovered: write it down.</string>
-    <string name="vb_backup_pass_again">Repeat the passphrase</string>
-    <string name="vb_backup_done">Backup file saved</string>
+    <string name="vb_backup_pass_text">This backup file is protected with a passphrase (it was made by an earlier version). Type the passphrase to load it. Nothing is changed if it is wrong.</string>
+    <string name="vb_backup_one_summary">One file with everything a new phone needs: your settings, your typing history and what the keyboard learned (your words, capitals, corrections, key statistics). The file is not encrypted and contains your vocabulary: keep it somewhere private.</string>
+    <string name="vb_backup_restore_message">Save everything to one file, or load such a file. The file is NOT encrypted: it contains your vocabulary (the words, pairs and addresses the keyboard learned) as well as your settings, typing history and clipboard history, so keep it somewhere private. Restore replaces the settings and typing history with the file’s and adds its learned data to what is already here. The imported language model is not part of the file: import it again. A file made earlier with “Make a backup file” (protected by a passphrase) can be loaded here too; you are asked for the passphrase only then.</string>
     <string name="vb_backup_imported">Learned data added</string>
     <string name="vb_backup_not_ready">The learned data cannot be read right now (phone locked?). Unlock the phone and try again. Nothing was changed.</string>
     <string name="vb_backup_wrong">Wrong passphrase, or the file is damaged. Nothing was changed.</string>
     <string name="vb_backup_damaged">This is not a valid Vibeboard backup file. Nothing was changed.</string>
     <string name="vb_backup_failed">That did not work. Nothing was changed.</string>
     <string name="vb_backup_setup_title">Learned data</string>
-    <string name="vb_backup_setup_text">What the keyboard learns (touch statistics, learned capitals, your words) stays on this phone, and by default a plain copy of it goes into this app\'s Android backup, so that a new phone gets it back. Switch this off to back up the settings only. You can also make an encrypted backup file in Settings > Your data and privacy.</string>
+    <string name="vb_backup_setup_text">What the keyboard learns (touch statistics, learned capitals, your words) stays on this phone, and by default a plain copy of it goes into this app\'s Android backup, so that a new phone gets it back. Switch this off to back up the settings only. To move to a new phone, make the backup file in Settings > Advanced > Backup and restore: it holds everything, and it is not encrypted.</string>
     <string name="vb_data_caps_forget">Forget learned capitals</string>
     <string name="vb_data_caps_forget_summary">Delete the words that come out with capitals when you type them in lower case</string>
     <string name="vb_data_caps_forget_confirm">Forget the %1$d words that come out with capitals when you type them in lower case? They will come out as you type them until they are learned again. This cannot be undone.</string>
@@ -1398,7 +1400,7 @@ New dictionary:
     <string name="vb_show_posture_title">Show detected posture</string>
     <string name="vb_show_posture_summary">A small badge at the left end of the space bar shows whether the keyboard thinks you type with two thumbs, the right thumb or the left thumb, and how sure it is (percent), after every tap. A star means the key centers of that posture are deciding taps. Debug aid; nothing is stored.</string>
     <string name="vb_shape_glide_summary">With Show key shapes on: when the areas change after a key press, the lines glide to their new places in about a tenth of a second instead of jumping. Display only; it never delays a key or a label.</string>
-    <string name="vb_show_key_shapes_summary">Draws thin lines at the borders of the areas the keys have right now (where a tap would give which key), moving with every key press. Only with Key targets on (Protected or Free). Nothing is stored.</string>
+    <string name="vb_show_key_shapes_summary">Draws thin outlines around the areas the keys have right now, so you can see which key a tap would give where. The outlines move a little with every key you press. Needs Key targets to be on (Protected, Balanced or Free). Nothing is stored.</string>
     <string name="vb_show_key_targets_exact_title">Key-target view: pixel-exact picture (debug)</string>
     <string name="vb_show_key_targets_exact_summary">With the key-target view on: draw the slow, pixel-exact picture (the reference) instead of the borders as line work. Debug only.</string>
     <string name="vb_show_key_targets_title">Show key targets (debug)</string>
@@ -1420,6 +1422,9 @@ New dictionary:
     <string name="vb_haptic_profile">Key feel</string>
     <string name="vb_haptic_release">Vibrate on key release</string>
     <string name="vb_haptic_release_summary">A second, lighter tick when the finger lifts</string>
+    <string name="vb_haptic_note_keyboard_off">The system’s Keyboard vibration is off (Settings > Sound and vibration > Vibration and haptics), so the keyboard does not vibrate on key presses, whatever is chosen here.</string>
+    <string name="vb_haptic_note_touch_off">Touch feedback is off in the system settings, so the system’s standard key vibration is used and the options below do not apply.</string>
+    <string name="vb_haptic_open_system">Open the system’s sound and vibration settings</string>
 
     <!-- vibeboard: start suggestions and period flick -->
     <string name="vb_start_title">Start suggestions</string>

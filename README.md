@@ -21,6 +21,20 @@ noreply address. Read the code with that in mind.
 - **No INTERNET permission.** The app cannot connect to the network. See [Privacy](#privacy).
 - License: GPL-3.0-only, like HeliBoard. See [License](#license).
 
+## See it work
+
+<p align="center">
+  <img src="docs/media/balanced.gif" width="360" alt="The keyboard in Balanced mode while 'This is vibeboard' is typed: the key regions shift a little with the likely next letter, every key keeps its middle">
+  <img src="docs/media/free.gif" width="360" alt="The keyboard in Free mode while 'This is vibeboard' is typed: a likely next letter takes over much of its neighbors">
+</p>
+
+Both clips type "This is vibeboard" with the same imported language model and the same learned key centers (recorded on an emulator with
+injected taps). After every letter, each key's touch region grows or shrinks with how likely that letter is to come next, and the
+printed letters move to the middle of their regions. **Balanced** (the default, left) caps that pull and fades it out toward each key's
+own center, so every key keeps its middle; **Free** (right) has no cap, so a nearly certain letter can take over its neighbors, whose
+letters are then drawn dimmed. The thin lines are the region borders ("Show key shapes", on by default for a new installation; it can be
+switched off under Settings > "Typing accuracy"). The mode is chosen under Settings > "Typing accuracy" > "Key targets".
+
 ## How it relates to HeliBoard
 
 Vibeboard is a fork, not a replacement and not an official variant. It keeps HeliBoard's layouts, dictionaries, themes, clipboard
@@ -85,7 +99,7 @@ The full statement, checked against the code, is [PRIVACY.md](PRIVACY.md). In sh
   anonymous (it shows how you type and on what phone): do not publish one, and do not attach one to a bug report.
   Format: [docs/vibeboard-collect-schema.md](docs/vibeboard-collect-schema.md).
 - **Backup**: "Include learned data in Android backup" is on by default and puts a readable copy of the learned data (including your
-  words) into the Android/Google backup. Switch it off if you do not want that. You can also make a passphrase-encrypted backup file.
+  words) into the Android/Google backup. Switch it off if you do not want that. To move to a new phone, make the backup file under Settings > Advanced > Backup and restore: one file with the settings, the typing history and everything learned. It is not encrypted and contains your vocabulary, so keep it somewhere private. Restoring also accepts the passphrase-protected file that the pre-release 0.3.0-rc2 could make.
 
 ## Language model
 

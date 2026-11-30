@@ -82,6 +82,9 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                 val keyMode = KeyTargets.mode(prefs)
                 ListPreference(keyTargetsSetting, modeNames, keyMode, description = stringResource(R.string.vb_key_targets_summary)) { VbCollect.refreshConfig(ctx) }
                 val keyOn = keyMode != "off"
+                // vibeboard: "Show key shapes": the outlines of the areas the keys have right now, next to the key targets (on for a fresh install since defaults generation 3)
+                SwitchPreference(stringResource(R.string.vb_show_key_shapes_title), key = dev.vibeboard.engine.KeyViz.PREF_SHAPES, default = dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES,
+                    description = stringResource(R.string.vb_show_key_shapes_summary), enabled = keyOn)
                 val symbolChoice = dev.vibeboard.engine.SymbolKeys.of(prefs.getString(dev.vibeboard.engine.SymbolPos.PREF, dev.vibeboard.engine.SymbolPos.DEFAULT))
                 val labelsOn = KeyTargets.labelsOn(prefs)
                 Preference(name = stringResource(R.string.vb_key_labels_title), description = stringResource(R.string.vb_key_labels_summary), enabled = keyOn,
@@ -100,7 +103,7 @@ fun TypingAccuracyScreen(onClickBack: () -> Unit) {
                     note = if (keyOn) null else stringResource(R.string.vb_symbol_keys_off_note)) { VbCollect.refreshConfig(ctx) }
                 // vibeboard: the key's own letter in its long-press menu (reaches a key a neighbor covers); the keyboard is built again
                 SwitchPreference(stringResource(R.string.vb_self_popup_title), key = dev.vibeboard.layout.SelfPopup.PREF, default = dev.vibeboard.layout.SelfPopup.DEFAULT,
-                    description = stringResource(R.string.vb_self_popup_summary)) { helium314.keyboard.keyboard.KeyboardSwitcher.getInstance().reloadKeyboard() }
+                    description = stringResource(R.string.vb_self_popup_summary)) { helium314.keyboard.keyboard.KeyboardLayoutSet.onKeyboardThemeChanged(); helium314.keyboard.keyboard.KeyboardSwitcher.getInstance().reloadKeyboard() } // the keyboard cache is keyed by the layout, not by this setting
                 // vibeboard: the button that pauses the key targets' context (the button is only shown with key targets on)
                 SwitchPreference(stringResource(R.string.vb_key_targets_pause_title), key = KeyPriors.PAUSE_KEY_PREF, default = KeyPriors.PAUSE_KEY_DEFAULT,
                     description = stringResource(R.string.vb_key_targets_pause_summary), enabled = keyOn)

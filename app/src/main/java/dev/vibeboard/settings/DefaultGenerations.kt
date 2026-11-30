@@ -64,6 +64,10 @@ object DefaultGenerations {
             // An install made before keeps the black theme by day.
             Change(helium314.keyboard.latin.settings.Settings.PREF_THEME_COLORS, "swiftkey", helium314.keyboard.latin.settings.Defaults.PREF_THEME_COLORS),
         )),
+        Generation(3, "2026-11-29", listOf(
+            // "Show key shapes" (thin outlines of the key areas, next to Key targets): on for a fresh install; an install made before keeps it off unless it was switched on
+            Change(dev.vibeboard.engine.KeyViz.PREF_SHAPES, false, dev.vibeboard.engine.KeyViz.DEFAULT_SHAPES),
+        )),
     )
 
     val CURRENT: Int get() = GENERATIONS.last().id

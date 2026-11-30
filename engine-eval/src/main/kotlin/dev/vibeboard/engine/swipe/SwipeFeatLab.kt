@@ -98,6 +98,8 @@ class SwipeFeatLab(val a: Map<String, String>) {
                         val noticed = l[x].w != r.word && rnd.nextDouble() < q
                         val y = if (noticed) l.indexOfFirst { it.w == r.word } else x
                         if (y >= 0) o.observe(alts, y, x, noticed)
+                        // wide=1: a right word further down the decoder's list is one more candidate of the event
+                        else if (a["wide"] == "1") order(r).drop(SwipeLearner.CANDS).firstOrNull { it.w == r.word }?.let { q2 -> o.observe(alts + SwipeAlt(q2.shape, q2.base, q2.user, q2.model), alts.size, x, true) }
                     }
                     finals += o.applied
                 }

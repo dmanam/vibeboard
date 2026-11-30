@@ -5,10 +5,12 @@ import androidx.core.content.edit
 import dev.vibeboard.collect.Keep
 import dev.vibeboard.collect.LearnerModel
 import dev.vibeboard.collect.TestKb
+import dev.vibeboard.collect.VbCollect
 import dev.vibeboard.collect.VbLearner
 import dev.vibeboard.engine.decode.Lexicon
 import dev.vibeboard.engine.learn.SwipeAlt
 import dev.vibeboard.engine.swipe.SwipeKeys
+import dev.vibeboard.engine.swipe.SwipeSums
 import dev.vibeboard.personal.LearnedEntries
 import dev.vibeboard.personal.VbPersonal
 import dev.vibeboard.shadow.DecoderShadow
@@ -60,6 +62,7 @@ class VbSwipeLearnTest : VbInputHarness() {
         SwipeTyping.geometryForTest = geo; SwipeTyping.keyGeometryForTest = TestKb.geometry
         LearnedCorrections.resetForTest(); LearnedCorrections.lockedForTest = false; LearnedCorrections.nowHourForTest = 500_000L
         VbLearner.resetForTest(); VbLearner.inlineForTest = true; VbLearner.markLoadedForTest()
+        VbCollect.data()?.clear()
         setText("we ")
     }
 
@@ -177,6 +180,61 @@ class VbSwipeLearnTest : VbInputHarness() {
         assertEquals(l.encode().toList(), n.swipe(0, w, create = false)!!.encode().toList())
         assertNull(n.swipe(0, doubleArrayOf(1.0, 1.0, 1.0), create = false))  // other defaults: not used
         n.clear(); assertNull(n.swipe(0, w, create = false))
+    }
+
+    // ---- a swipe deleted with Backspace and typed by taps: evidence for the typed word wherever the trace fits it (section 13)
+
+    private fun taught() = VbCollect.data()!!.stats.swipeSumsTotal()?.get(SwipeSums.N)?.toInt() ?: 0
+    private fun withStore(block: () -> Unit) {
+        VbPersonal.inlineForTest = true; VbPersonal.lockedForTest = false; VbPersonal.resetForTest(); VbPersonal.init(latinIME)
+        try { block() } finally { VbPersonal.resetForTest(); VbPersonal.lockedForTest = null; VbPersonal.inlineForTest = false }
+    }
+
+    @Test fun aNameTypedInThePlaceOfItsSwipeIsLearnedFromTheSwipeToo() = withStore {
+        type("hellomo x y "); setText("we ")                                 // typed only: kept once, not known yet
+        assertTrue(VbPersonal.model.userF("hellomo") < 1)
+        VbPersonal.model.clear()
+        swipe("hellomo")                                                      // no dictionary has it: another word comes out
+        assertTrue(strip.isNotEmpty() && "hellomo" !in strip, "$strip")
+        backspace(); assertEquals("we ", text)
+        type("hellomo x y ")
+        assertEquals(1, taught())                                             // the trace teaches the shape, for a word the search could not find
+        setText("we ")
+        assertTrue(VbPersonal.model.userF("hellomo") >= 1, "known at once: written twice, in two ways")
+    }
+
+    @Test fun aSlipLikeStringIsNotVouchedForByASwipe() = withStore {
+        swipe("hello"); backspace()
+        type("helloo x y "); setText("we ")                                   // the trace fits it, but it is one letter from a common word
+        assertTrue(VbPersonal.model.userF("helloo") < 1)
+    }
+
+    @Test fun anotherWordTypedInItsPlaceIsNoEvidence() {
+        swipe("hello"); backspace()
+        type("want x y ")
+        assertEquals(0, taught()); assertTrue(LearnedCorrections.swipePairs().isEmpty())
+    }
+
+    @Test fun everyAttemptBeforeTheTypedWordCounts() {
+        swipe("to"); backspace(); swipe("to"); backspace()
+        type("too x y ")
+        assertEquals(2, taught())
+        assertEquals(2.0, LearnedCorrections.swipePairs().single().correctedTotal, 1e-6)
+        assertEquals("too", LearnedCorrections.swipePairs().single().word)
+    }
+
+    @Test fun aTypedReplacementThatIsItselfChangedTeachesTheLastWord() {
+        swipe("to"); backspace()
+        type("want "); repeat(5) { backspace() }                              // not it either
+        type("too x y ")
+        assertTrue(LearnedCorrections.swipePairs().none { it.word == "want" })
+    }
+
+    @Test fun nothingOfThisInAPrivateField() = withStore {
+        Keep.setPrivate(true)
+        swipe("hellomo"); backspace(); type("hellomo x y ")
+        Keep.setPrivate(false); setText("we ")
+        assertEquals(0, taught()); assertEquals(0.0, VbPersonal.model.countOf("hellomo"), 0.0)
     }
 
     @Test fun theMostUsedWordsAreHintsAndAreForgottenWithTheStore() {

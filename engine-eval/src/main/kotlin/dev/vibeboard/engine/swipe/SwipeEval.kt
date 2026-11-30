@@ -44,6 +44,7 @@ fun main(args: Array<String>) {
         "hwspersonal" -> SwipePersonalEval(SwipeEval(a)).run()
         "swipewriters" -> SwipeWriterEval(SwipeEval(a)).run()
         "swipehints" -> SwipeHintEval(SwipeEval(a)).run()
+        "swipeevidence" -> SwipeEvidenceEval(SwipeEval(a)).run()
         "swipelab" -> SwipeFeatLab(a).run()
         "taptransfer" -> SwipeTapTransfer(SwipeEval(a)).run()
         "swipefeat" -> SwipeFeatDump(SwipeEval(a)).run()

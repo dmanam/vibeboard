@@ -333,6 +333,12 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
         const val HINT_MARGIN = 12.0
         const val HINT_MAX = 8
 
+        /**
+         * A word put in the place of a wrong swipe is what the swipe was meant for if the trace's shape score for it comes within this many nats of the best candidate's, whether or not the search had found
+         * it (docs/engine-swipe.md, section 13): 63 % of the words meant pass, 41 % of those the search missed, and under 1 % of unrelated words.
+         */
+        const val EVIDENCE_MARGIN = 12.0
+
         /** k-th smallest (0-based) of a[0 until n]; reorders a. */
         fun quickSelect(a: DoubleArray, n: Int, k: Int): Double {
             var lo = 0; var hi = n - 1

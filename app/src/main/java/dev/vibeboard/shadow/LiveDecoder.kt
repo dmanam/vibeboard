@@ -122,7 +122,7 @@ object LiveDecoder {
     /** 29: the decoder's touch model takes its heavy tail from public taps (4 % x 4, was 4 % x 3) and its per-letter move rates use the letters and doubled letters per word of the public text (4.8 / 0.09, were 4.3 / 0.3) (docs section "Constants from public data") */
     /** 30: swipes only: the likelihood fitted for ranking, a speed-dependent tolerance, stray points and a second search pass when the first finds no word (docs/engine-swipe.md section 10); taps unchanged */
     /** 31: swipes only: the user's own word and pair counts weigh in (PersonalLm, with their own weight in the model's mixture), the personal fit is compared with the population's estimates from the same sums and fades (docs/engine-swipe.md section 11); taps unchanged */
-    /** 32: swipes only: the user's frequent words and continuations as candidates, learned corrections of swiped words, learned mixture weights (switch), the user's words weigh 1.1 with the model (docs/engine-swipe.md section 12); taps unchanged */
+    /** 32: swipes only: the user's frequent words and continuations as candidates, learned corrections of swiped words, learned mixture weights (switch), the user's words weigh 1.1 with the model, a swipe deleted and typed by taps is evidence for the typed word (docs/engine-swipe.md sections 12 and 13); taps unchanged */
     const val RULE_VERSION = 32
     /**
      * The first rule version whose word features (the decoder's touch and language-model terms of each reading against the typed string) are those of today:

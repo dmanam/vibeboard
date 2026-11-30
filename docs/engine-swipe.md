@@ -696,7 +696,7 @@ model was already measured and dropped (engine-decoder.md, section 89). `appRefe
   hidden keyboard or an emptied field (a send) decide at once. Before, the next key decided, a later fix by hand changed nothing, and the last swipe before an
   app's own Send button was lost. Any other cursor move drops the swipe whose fate is unknown.
 - **Corrections.** A swiped word changed by hand within those two words (outcome 6), or deleted and typed or swiped again, teaches its trace for the word
-  that came in its place, if the search had found that word for the trace and the new word is kept; otherwise nothing. On the public data this is
+  that came in its place, if the search had found that word for the trace and the new word is kept; otherwise nothing (section 13 replaces this condition). On the public data this is
   neither better nor worse than kept swipes alone (`corr` against `kept`).
 - **Capitals.** A word swiped with Shift (not at a sentence start, not with an automatic capital) is an observation of the learned capitals once it is
   kept; a swipe without Shift is none.
@@ -773,3 +773,26 @@ worse on How-We-Swipe's sentences (-0.18 [-0.36, -0.02], 17,057 swipes), so the 
 
 `taptransfer`; `swipehints writers=DIR only=odd|even split=fit|test top=2000 sets=p,pt`; `swipefeat writers=DIR only= split= [model=1] [noise=X] out=FILE`, then
 `swipelab part=mix|extra|learn|pairs dev=FILE test=FILE`. DIR: one text file of messages per writer (engine-decoder.md). The held-out numbers come from text and traces of different people; nothing here was tried on a phone.
+
+## 13. A swipe that is deleted and typed by taps is evidence for the typed word
+
+Section 11.3 accepted the word that came in a swipe's place only if the search had found it, so the swipes that say most (the search missed the word, no dictionary has the name) taught
+nothing. Now the trace decides: its shape score for the word is within `EVIDENCE_MARGIN` = 12 nats of the best candidate's, found or not, in a dictionary or not. `swipeevidence`, the swipes whose
+first word is wrong (How-We-Swipe test users, 3,237; dev users alike), accepted in %:
+
+| word that came in its place | listed (before) | within 12 nats |
+|---|---|---|
+| the word that was meant | 49.5 | **62.8** |
+| the word that was meant, where the search had missed it | 0.0 | **40.7** |
+| another word, drawn by frequency | 0.1 | 0.0 |
+| another word of the same first letter | 1.4 | 0.5 |
+| a likely next word of the sentence (a change of mind) | 0.5 | 0.1 |
+
+- **Attempts.** Up to three swipes deleted in a row are held; each whose trace fits the word that stands in the end teaches it (swipe, Backspace, swipe, Backspace, typed). The typed word itself
+  waits for two more words; changed by hand before that, the traces are judged by what it was changed into.
+- **What it teaches.** The shape sums (11.2), the learned corrections (12.3; a pair's word is also a hint from then on, since what the search missed once it may miss again), the mixture's learner only where the word is among the
+  decoder's best five (a wider set was worse on real traces: +0.07 to -0.02 on the writers for choosing), and the personal store: a word no dictionary knows that was kept once
+  counts one more use, so that it is known, and can be swiped, at once. Not a string that looks like a slip (`SlipEvidence`).
+- **Effect on the shape fit** (test users, half of their swipes, against no fit): +0.24 [-0.11, 0.64] top-1 and +0.27 [-0.02, 0.61] top-3, with the list's rule +0.11 [-0.25, 0.54] and +0.22 [-0.05, 0.52]. Within the noise.
+- **Not evidence:** another word (the trace does not fit it), a swipe that gave no word at all (there is no best candidate to compare with), hyphenated words and words of one key, anything after the cursor moved or the field ended, private fields.
+

@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * list it is deleted and typed again ("corr": learned from the correction); not found: nothing. Variants:
  *  - all: every swipe with its true word (an oracle of the outcome); kept: strip only, against [SwipeParams.mlReference] (the app until schema 47); corr: kept and corrected;
  *  - shipped: corr against the rounded [SwipeParams.appReference], what the app does;
+ *  - evid: shipped, and the words that were typed in the place of a wrong swipe count by the fit of the trace ([SwipeDecoder.EVIDENCE_MARGIN]) and not by the list;
  *  - +ref: compared with the population's estimates under the app's own alignment and selection instead of [SwipeParams.mlReference];
  *  - +keys: per-key offsets on top (the app does not collect them).
  */
@@ -20,6 +21,11 @@ class SwipePersonalEval(private val e: SwipeEval) {
     private class Pool(val all: List<Item>, val kept: List<Item>, val corr: List<Item>)
 
     private fun rankOf(dec: SwipeDecoder, t: Item, lm: dev.vibeboard.engine.decode.LanguageModel) = dec.decode(t.trace, t.context, lm, 64).indexOfFirst { it.word == t.word }
+
+    private fun fits(t: Item, lm: dev.vibeboard.engine.decode.LanguageModel): Boolean {
+        val dec = SwipeDecoder(e.lex, e.geo, e.params()); val best = dec.decode(t.trace, t.context, lm, 64).maxOfOrNull { it.logLik } ?: return false
+        return (dec.shapeOf(t.trace, t.word) ?: return false) >= best - SwipeDecoder.EVIDENCE_MARGIN
+    }
 
     private fun sums(items: List<Item>, p: SwipeParams): DoubleArray {
         val s = DoubleArray(SwipeSums.SIZE)
@@ -76,6 +82,8 @@ class SwipePersonalEval(private val e: SwipeEval) {
                 fun fit(items: List<Item>, ref: SwipeParams = SwipeParams.mlReference()) = SwipePersonal.fit(sums(items, d), d, n0 = n0, reference = ref).params
                 val tag = if (k >= 1000) "half" else "k$k"
                 judge("$tag all", fit(pool.all)); judge("$tag kept", fit(pool.kept)); judge("$tag corr", fit(pool.corr))
+                val evid = idx.filter { i -> rk[i] in 0..2 || fits(train[i], lm) }.map { train[it] }
+                judge("$tag evid", fit(evid, SwipeParams.appReference()))
                 judge("$tag kept+ref", fit(pool.kept, refKept)); judge("$tag shipped", fit(pool.corr, SwipeParams.appReference()))
                 val pc = fit(pool.corr, refCorr)
                 judge("$tag corr+ref", pc)

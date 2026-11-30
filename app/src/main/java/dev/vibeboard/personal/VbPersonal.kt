@@ -276,6 +276,26 @@ object VbPersonal {
     }
 
 
+    /**
+     * [word] was kept after it was typed by taps in the place of a deleted swipe whose trace fits it: the user wrote it twice, in two ways. A word no dictionary knows and the store has kept only
+     * once counts one more use, so that it is known (and can be swiped) now and not after the next time; not a string that looks like a slip ([SlipEvidence]: the tap may be the mistake). Same gate as [onLearn].
+     */
+    @JvmStatic fun onSwipeConfirmed(word: String) {
+        try {
+            val r = rt ?: return
+            if (!allowed(Settings.getValues())) return
+            val w = PersonalFilter.accept(word) ?: return
+            run {
+                if (!loaded || suspectNow(w)) return@run
+                val lex = dev.vibeboard.shadow.DecoderShadow.mainLexicon() ?: return@run
+                if (lex.indexOf(w) >= 0 || model.countOf(w) <= 0.0 || model.userF(w) >= 1 || model.doubts(w)) return@run
+                if (model.observe(w, null, null, nowHour())) wordBecameKnown()
+                VbCollect.countOnly("personal.swipe_confirmed")
+                scheduleSave(r)
+            }
+        } catch (_: Throwable) {}
+    }
+
     /** For the list on the data screen (a background thread): every word of the store with its uses and whether it is known, nothing while the switch is off or the file is not read. */
     @JvmStatic fun listWords(): List<Triple<String, Int, Boolean>> {
         if (!loaded || !enabled()) return emptyList()

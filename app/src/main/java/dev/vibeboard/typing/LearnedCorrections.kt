@@ -288,12 +288,13 @@ object LearnedCorrections {
         }
     }
 
-    @JvmStatic fun forget(p: CorrectionModel.Pair) { if (model.forget(p.typed, p.word, p.swiped)) CorrStore.rewrite() }
+    @JvmStatic fun forget(p: CorrectionModel.Pair) { if (model.forget(p.typed, p.word, p.swiped)) { if (p.swiped) dev.vibeboard.swipe.SwipeTyping.forgetHints(); CorrStore.rewrite() } }
 
     /** "Forget all" (and "Delete everything collected"): memory, file and backup copy */
     @JvmStatic fun forgetAll() {
         try { android.os.Handler(android.os.Looper.getMainLooper()).post { tracker.reset() } } catch (_: Throwable) {}
         model.clear()
+        dev.vibeboard.swipe.SwipeTyping.forgetHints()
         CorrStore.erase()
     }
 

@@ -65,7 +65,7 @@ class PersonalLm(val base: LanguageModel, private val unigram: (String) -> Doubl
     fun logCodeOf(word: String): Int { val w = last ?: return 0; return w.logCode(lastCands.indexOf(word)) }
 
     /** the words the user continued [context] with most (the store's [PersonalModel.continuations]; none with the store off): for the key prior */
-    fun continuations(context: List<String>, n: Int): List<String> = source()?.continuations(context, n) ?: emptyList()
+    fun continuations(context: List<String>, n: Int, knownOnly: Boolean = false): List<String> = source()?.continuations(context, n, knownOnly) ?: emptyList()
 
     /** [score] without touching what the log reads ([last]): for the key prior, which asks between decisions */
     fun scoreQuiet(context: List<String>, candidates: List<String>): DoubleArray {

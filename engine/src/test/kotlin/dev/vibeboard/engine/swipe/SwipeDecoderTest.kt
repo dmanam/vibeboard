@@ -122,6 +122,23 @@ class SwipeDecoderTest {
         assertTrue(off.all { it.logLm == it.logLmBase })
     }
 
+    @Test fun aHintIsScoredEvenIfTheSearchDroppedItAndOnlyIfItFitsTheTrace() {
+        val p = SwipeParams(); p.beam = 1; p.prune = 0.0; p.retryBeam = 0; p.shortlist = 1                 // a search that loses nearly everything
+        val d = SwipeDecoder(lex, geo, p)
+        val sl = assertNotNull(d.shortlist(trace("hello")))
+        val ll = d.rescore(sl)
+        val missing = listOf("hello", "quiet", "the").filter { it !in sl.words }
+        assertTrue("quiet" in missing && "the" in missing)
+        val x = d.withHints(sl, ll, listOf("hello", "quiet", "the", "notaword", "q"))
+        assertTrue("hello" in x.sl.words, "${x.sl.words}")
+        assertTrue("quiet" !in x.sl.words && "the" !in x.sl.words && "notaword" !in x.sl.words, "${x.sl.words}")   // far from the trace, or in no lexicon
+        assertEquals(x.sl.words.size, x.logLik.size); assertEquals(x.sl.words.size, x.sl.words.toSet().size)
+        assertEquals(d.shapeOf(trace("hello"), "hello")!!, x.logLik[x.sl.words.indexOf("hello")], 1e-9)
+        assertEquals("hello", d.decode(trace("hello"), emptyList(), unigram, 3, listOf("hello")).first().word)
+        // no hints: exactly the search's own result
+        assertEquals(d.decode(trace("hello"), emptyList(), unigram, 3).map { it.word }, d.decode(trace("hello"), emptyList(), unigram, 3, emptyList()).map { it.word })
+    }
+
     @Test fun tapsAreNotSwipes() {
         val d = SwipeDecoder(lex, geo)
         assertTrue(d.decode(SwipeTrace(intArrayOf(500, 503), intArrayOf(300, 301), intArrayOf(0, 30)), emptyList(), uniform).isEmpty())

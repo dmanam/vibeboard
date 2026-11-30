@@ -82,3 +82,77 @@ class SwipeWriterEval(private val e: SwipeEval) {
         }
     }
 }
+
+/**
+ * `swipehints`: the search's candidates completed by hints ([SwipeDecoder.withHints]), per source, on the writers of [SwipeWriterEval] with the personal store in the ranking (no model). Sources: p the
+ * store's words after the context, t its [top] most frequent words, n the n-gram's followers, l1 / l5 / l20 the main lexicon's most frequent 1,000 / 5,000 / 20,000 words (the control: is it the user's
+ * history or just common words?). Also the time the hints take. Keys as swipewriters; only=odd/even, sets=p,pt,...
+ */
+class SwipeHintEval(private val e: SwipeEval) {
+    fun run() {
+        val a = e.a
+        val start = (a["start"] ?: "10000").toInt(); val testN = (a["test"] ?: "1200").toInt(); val h = (a["hist"] ?: "10000").toInt(); val top = (a["top"] ?: "200").toInt()
+        val sets = (a["sets"] ?: "p,pt,n,pn,ptn,l1,l5,l20,ptn+l5").split(',')
+        val files = File(a["writers"]!!).listFiles()!!.sortedBy { it.name }.filterIndexed { i, _ -> when (a["only"] ?: "all") { "odd" -> i % 2 == 1; "even" -> i % 2 == 0; else -> true } }
+        val byWord = e.hwsItems(a["split"] ?: "test").groupBy { it.word }
+        val p = e.params(); val asset = dev.vibeboard.engine.decode.NgramAsset.read(File(a["asset"]!!).readBytes())
+        val common = e.lex.words.indices.sortedByDescending { e.lex.lp[it] }.map { e.lex.words[it] }
+        class R1(val n: Int, val b: IntArray, val f: IntArray, val br: IntArray, val t3: IntArray, val ns: LongArray, val nsBase: Long)
+        val rows = java.util.Collections.synchronizedList(ArrayList<R1>())
+        val next = java.util.concurrent.atomic.AtomicInteger(0); val pool = java.util.concurrent.Executors.newFixedThreadPool(e.threads)
+        val futs = (0 until e.threads).map { pool.submit {
+            val bg = e.lm("asset"); val fol = dev.vibeboard.engine.predict.AssetFollowers(asset); val sw = SimSwiper()
+            while (true) {
+                val fi = next.getAndIncrement(); if (fi >= files.size) break
+                val sents = ArrayList<List<String>>(); val first = ArrayList<Int>(); var n = 0
+                for (line in files[fi].readLines()) for (s in sentencesOf(line)) { sents += s; first += n; n += s.size }
+                if (n < start + testN) continue
+                val m = PersonalModel(); var last = -1L
+                for (si in sents.indices) { if (first[si] < start - h || first[si] + sents[si].size > start) continue; val s = sents[si]
+                    for (i in s.indices) { val hr = 480_000L + (first[si] + i).toLong() * 24 / 1500; if (hr / 24 != last) { if (last >= 0) m.compact(hr); last = hr / 24 }; m.observe(s[i], s.getOrNull(i - 1), s.getOrNull(i - 2), hr) } }
+                val ents = ArrayList<Pair<String, Int>>(); m.forEachWord { w, fr -> if (w.all { it in 'a'..'z' || it == '\'' }) ents += w to fr }
+                val dec = SwipeDecoder(e.lex, e.geo, p); dec.userLex = UserWords.build(e.lex, ents); val ul = dec.userLex
+                val plm = PersonalLm(bg, { w -> e.uni.lp(w) }, e.lex) { m }
+                val freq = m.topWords(top); val rnd = Random(31L * fi + 7)
+                val b = IntArray(sets.size + 1); val f = IntArray(sets.size); val br = IntArray(sets.size); val t3 = IntArray(sets.size + 1); val ns = LongArray(sets.size); var nsb = 0L; var k = 0
+                for (si in sents.indices) {
+                    if (first[si] < start || first[si] + sents[si].size > start + testN) continue
+                    val s = sents[si]
+                    for (i in s.indices) {
+                        val w = s[i]
+                        if (e.lex.indexOf(w) < 0 && (ul == null || ul.indexOf(w) < 0)) continue
+                        if ((SwipeKeys.pathKeys(w)?.size ?: 0) < 2) continue
+                        val r = byWord[w]; val t = if (r != null) r[rnd.nextInt(r.size)].trace else sw.swipe(w, e.geo, rnd) ?: continue
+                        val ctx = s.subList(maxOf(0, i - 2), i)
+                        val t0 = System.nanoTime(); val sl = dec.shortlist(t); k++; if (sl == null) continue
+                        val ll = dec.rescore(sl); nsb += System.nanoTime() - t0
+                        val r0 = dec.rank(sl, ll, ctx, plm).indexOfFirst { it.word == w }
+                        if (r0 == 0) b[sets.size]++; if (r0 in 0..2) t3[sets.size]++
+                        for ((q, set) in sets.withIndex()) {
+                            val t1 = System.nanoTime()
+                            val hs = LinkedHashSet<String>()
+                            if ('p' in set) hs += m.continuations(ctx, 15, knownOnly = true)
+                            if ('n' in set) hs += fol.top(ctx, 15, 25)
+                            if ('t' in set) hs += freq
+                            if ("l20" in set) hs += common.subList(0, 20000) else if ("l5" in set) hs += common.subList(0, 5000) else if ("l1" in set) hs += common.subList(0, 1000)
+                            val x = dec.withHints(sl, ll, hs); ns[q] += System.nanoTime() - t1
+                            val rk = dec.rank(x.sl, x.logLik, ctx, plm).indexOfFirst { it.word == w }
+                            if (rk == 0) b[q]++; if (rk in 0..2) t3[q]++
+                            if (rk == 0 && r0 != 0) f[q]++; if (r0 == 0 && rk != 0) br[q]++
+                        }
+                    }
+                }
+                rows += R1(k, b, f, br, t3, ns, nsb)
+            }
+        } }
+        for (x in futs) x.get()
+        pool.shutdown()
+        val n = rows.sumOf { it.n }; val z = sets.size; val rnd = Random(1)
+        println("${rows.size} writers, $n swipes; without hints top-1 %.2f top-3 %.2f, %.2f ms per swipe".format(100.0 * rows.sumOf { it.b[z] } / n, 100.0 * rows.sumOf { it.t3[z] } / n, rows.sumOf { it.nsBase } / 1e6 / n))
+        for ((q, set) in sets.withIndex()) {
+            val d = { l: List<R1> -> 100.0 * l.sumOf { it.b[q] - it.b[z] } / l.sumOf { it.n } }
+            val bs = DoubleArray(2000) { d(List(rows.size) { rows[rnd.nextInt(rows.size)] }) }.sorted()
+            println("  %-8s top-1 %+.2f [%.2f, %.2f] fixed %d broken %d, top-3 %+.2f, %.3f ms".format(set, d(rows), bs[50], bs[1949], rows.sumOf { it.f[q] }, rows.sumOf { it.br[q] }, 100.0 * rows.sumOf { it.t3[q] - it.t3[z] } / n, rows.sumOf { it.ns[q] } / 1e6 / n))
+        }
+    }
+}

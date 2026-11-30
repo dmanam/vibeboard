@@ -17,8 +17,8 @@ object SwipeMix {
     /** the weights for a model without fitted swipe weights (the catalog of known models has its own, llm ModelProfiles) */
     const val NGRAM_WEIGHT = 0.3
     const val MODEL_WEIGHT = 1.4
-    /** weight of what the user's own words add to the language-model score ([SwipeCandidate.logLm] - [SwipeCandidate.logLmBase]), as CascadeRule.MIX_USER for tapped words */
-    const val USER_WEIGHT = dev.vibeboard.engine.decode.CascadeRule.MIX_USER
+    /** weight of what the user's own words add to the language-model score ([SwipeCandidate.logLm] - [SwipeCandidate.logLmBase]); fitted on public writers with the project's small model (docs/engine-swipe.md, section 12.5) */
+    const val USER_WEIGHT = 1.1
 
     fun score(c: SwipeCandidate, model: Double, ngramWeight: Double = NGRAM_WEIGHT, modelWeight: Double = MODEL_WEIGHT, userWeight: Double = USER_WEIGHT): Double =
         c.logLik + ngramWeight * c.logLmBase + userWeight * (c.logLm - c.logLmBase) + modelWeight * model

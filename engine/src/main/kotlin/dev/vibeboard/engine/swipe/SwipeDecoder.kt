@@ -255,6 +255,46 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
 
     fun rescore(sl: Shortlist): DoubleArray = DoubleArray(sl.words.size) { scorer.logLik(sl.trace, SwipeKeys.pathKeys(sl.words[it])!!) }
 
+    /** A shortlist with its shape log-likelihoods. */
+    class Scored(val sl: Shortlist, val logLik: DoubleArray)
+
+    /**
+     * [sl] with its scores [logLik], and the words of [hints] the search did not find (the words the user tends to write next, their most frequent words, the
+     * n-gram's followers: docs/engine-swipe.md, section 12.2). The search cannot propose every word of the lexicon for a sloppy trace; a word that the context or the user's
+     * own writing names is scored even so. A hint counts only if a lexicon has it, its first and last keys lie near the trace's ends ([HINT_START], [HINT_END]) and its path is about
+     * as long as the trace (all cheap), and its full shape score comes within [HINT_MARGIN] nats of the best word's; at most [HINT_MAX] are added, the best shapes first.
+     */
+    fun withHints(sl: Shortlist, logLik: DoubleArray, hints: Collection<String>): Scored {
+        if (hints.isEmpty()) return Scored(sl, logLik)
+        val r = sl.trace
+        val x0 = r.x[0] - params.muX; val y0 = r.y[0] - params.muY; val x1 = r.x[r.n - 1] - params.muX; val y1 = r.y[r.n - 1] - params.muY
+        val len = r.spacing * (r.n - 1)
+        val have = HashSet(sl.words)
+        var best = Double.NEGATIVE_INFINITY
+        for (v in logLik) if (v > best) best = v
+        val found = ArrayList<Triple<String, IntArray, Double>>()
+        for (w in hints) {
+            if (!have.add(w)) continue
+            val k = SwipeKeys.pathKeys(w) ?: continue
+            if (k.size < 2) continue
+            val a = k[0]; val z = k[k.size - 1]
+            if (Math.hypot(x0 - keys.x[a], y0 - keys.y[a]) > HINT_START || Math.hypot(x1 - keys.x[z], y1 - keys.y[z]) > HINT_END) continue
+            var path = 0.0
+            for (i in 1 until k.size) path += keys.dist(k[i - 1], k[i])
+            if (path > 1.5 * len + 1.5 || len > 2.0 * path + 2.0) continue
+            var t = 0; var i = lex.indexOf(w)
+            if (i < 0) { if (tries.size < 2) continue; t = 1; i = tries[1].lex.indexOf(w); if (i < 0) continue }
+            val l = scorer.logLik(r, k)
+            if (l.isFinite()) { found += Triple(w, intArrayOf(t, i), l); if (l > best) best = l }
+        }
+        val add = found.filter { it.third >= best - HINT_MARGIN }.sortedByDescending { it.third }.take(HINT_MAX)
+        if (add.isEmpty()) return Scored(sl, logLik)
+        val n = sl.words.size
+        return Scored(Shortlist(r, sl.words + add.map { it.first }, IntArray(n + add.size) { if (it < n) sl.lexOf[it] else add[it - n].second[0] },
+            IntArray(n + add.size) { if (it < n) sl.wordIdx[it] else add[it - n].second[1] }, DoubleArray(n + add.size) { if (it < n) sl.searchCost[it] else Double.NaN }, sl.tokens),
+            DoubleArray(n + add.size) { if (it < n) logLik[it] else add[it - n].third })
+    }
+
     /**
      * Ranks the shortlist with a language model. A word from the user's lexicon gets at least its user-lexicon unigram probability (the main
      * language model knows nothing of names and slang). With a [PersonalLm] the user's own word and pair counts weigh in as they do for tapped words;
@@ -279,13 +319,20 @@ class SwipeDecoder(val lex: Lexicon, geometry: KeyboardGeometry, val params: Swi
         return out
     }
 
-    /** The whole decoder: ranked words for a gesture (empty if the trace is a tap), best first, at most [n]. */
-    fun decode(trace: SwipeTrace, context: List<String>, lm: LanguageModel, n: Int = 3): List<SwipeCandidate> {
+    /** The whole decoder: ranked words for a gesture (empty if the trace is a tap), best first, at most [n]; [hints]: see [withHints]. */
+    fun decode(trace: SwipeTrace, context: List<String>, lm: LanguageModel, n: Int = 3, hints: Collection<String> = emptyList()): List<SwipeCandidate> {
         val sl = shortlist(trace) ?: return emptyList()
-        return rank(sl, rescore(sl), context, lm).take(n)
+        val s = withHints(sl, rescore(sl), hints)
+        return rank(s.sl, s.logLik, context, lm).take(n)
     }
 
     companion object {
+        /** [withHints]: how far (key widths) the trace's first and last points may lie from a hint's first and last keys, how far below the best shape a hint may score (nats), and how many are added */
+        const val HINT_START = 1.5
+        const val HINT_END = 1.8
+        const val HINT_MARGIN = 12.0
+        const val HINT_MAX = 8
+
         /** k-th smallest (0-based) of a[0 until n]; reorders a. */
         fun quickSelect(a: DoubleArray, n: Int, k: Int): Double {
             var lo = 0; var hi = n - 1

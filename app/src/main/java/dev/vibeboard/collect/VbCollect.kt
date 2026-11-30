@@ -199,6 +199,7 @@ object VbCollect {
         dev.vibeboard.engine.KeyPriors.touchTail = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_TOUCH_TAIL, dev.vibeboard.engine.KeyPriors.DEFAULT_TOUCH_TAIL)   // "Touch term with a tail" (off by default; a correction in generation 4)
         dev.vibeboard.engine.KeyPriors.numberRowByTouch = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_NUMBER_ROW_TOUCH, dev.vibeboard.engine.KeyPriors.DEFAULT_NUMBER_ROW_TOUCH)   // comparison aids (Developer; on by default)
         dev.vibeboard.engine.KeyPriors.freeRestLimits = p.getBoolean(dev.vibeboard.engine.KeyPriors.PREF_FREE_REST_LIMITS, dev.vibeboard.engine.KeyPriors.DEFAULT_FREE_REST_LIMITS)
+        dev.vibeboard.typing.AcroWord.trust = p.getBoolean(dev.vibeboard.typing.AcroWord.PREF, dev.vibeboard.typing.AcroWord.DEFAULT)   // "Trust taps more in acronyms"
         ModesShadow.on = !quiet && p.getBoolean(ModesShadow.PREF, ModesShadow.DEFAULT)   // "Compare key-target modes" (a measurement, off by default)
         GammaFeedHook.apply(p)   // the hidden test hook of that learner (absent: nothing)
         dev.vibeboard.engine.KeyLabels.setEnabled(dev.vibeboard.engine.KeyPriors.labelsFrom(p, keyMode))

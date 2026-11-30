@@ -94,6 +94,9 @@ object LearnedCapitals {
         return form + ending
     }
 
+    /** whether [word] (any case) has a learned form that is all capitals and applied (GPU), for "Trust taps more in acronyms" */
+    @JvmStatic fun isAllCapsLearned(word: String): Boolean = word.length >= 2 && model.isAllCapsLearned(word)
+
     /** the number of learned words (words with a form that is applied now), for the settings screen */
     @JvmStatic fun learnedCount(): Int = model.learnedCount()
 
@@ -254,6 +257,21 @@ object LearnedCapitals {
             for (i in e.obs.indices.reversed()) { if (e.obs[i].isEmpty()) lower += w; total += w; w *= DECAY }
             return lower * 2 > total
         }
+
+        /** the learned words whose applied form is all capitals (two letters or more), lower case; rebuilt when the store changed ("Trust taps more in acronyms") */
+        private var capsWords: List<String> = emptyList()
+        private var capsWordsAt = -1L
+        @Synchronized private fun allCapsWords(): List<String> {
+            if (capsWordsAt != changes) {
+                capsWords = entries.entries.mapNotNull { (k, e) -> if (e.obs.count { it.isEmpty() } < MIXED_LOWER && e.learned?.let { f -> dev.vibeboard.engine.decode.PhoneLexicon.isAcronymForm(f) } == true) k else null }
+                capsWordsAt = changes
+            }
+            return capsWords
+        }
+        /** whether a learned all-capitals word (applied form) starts with [prefix] and is longer than it ([prefix] in lower case) */
+        @Synchronized fun hasAllCapsStartingWith(prefix: String): Boolean = prefix.isNotEmpty() && allCapsWords().any { it.length > prefix.length && it.startsWith(prefix) }
+        /** whether [word]'s applied learned form is all capitals */
+        @Synchronized fun isAllCapsLearned(word: String): Boolean = learnedForm(word)?.let { dev.vibeboard.engine.decode.PhoneLexicon.isAcronymForm(it) } == true
 
         @Synchronized fun learnedCount() = entries.values.count { it.learned != null }
         @Synchronized fun learnedList(): List<kotlin.Pair<String, String>> = entries.entries.mapNotNull { (k, e) -> e.learned?.let { k to it } }

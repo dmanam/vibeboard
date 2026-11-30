@@ -350,6 +350,7 @@ class StatsStore(private val random: Random = Random()) {
             return
         }
         count(week, Counter.wordClass(cls))
+        if (r.labels.any { (it.tap.acroInfo and 3) != 0 }) { count(week, dev.vibeboard.typing.AcroWord.Counters.WORDS); count(week, dev.vibeboard.typing.AcroWord.Counters.WORDS + "." + Counter.wordClass(cls).removePrefix("words.")) }   // "Trust taps more in acronyms": the word had an acronym-like tap
         if (r.missedSpaces > 0) count(week, Counter.MISSED_SPACE, r.missedSpaces.toLong())
         val targets = java.util.IdentityHashMap<Tap, Int>()
         for (l in r.labels) {
@@ -367,6 +368,7 @@ class StatsStore(private val random: Random = Random()) {
         val tap = l.tap
         val g = tap.geometry
         if (!g.hasKey(l.target)) { count(week, Counter.LABELS_NO_KEY); return false }
+        if (!Quiet.on) dev.vibeboard.typing.AcroWord.onLabel(tap, l.target) { n -> count(week, n) }   // "Trust taps more in acronyms": the acronym-like tap and what the label says of the two rules
         // the learner of the key targets' gamma (numbers only; this entry is behind Keep): the label against its nearest plausible competitor
         val quiet = Quiet.on
         // every tier weighs the same (docs/engine-decoder.md, "Learning the context weight": the tiers split taps by what happened to the word)

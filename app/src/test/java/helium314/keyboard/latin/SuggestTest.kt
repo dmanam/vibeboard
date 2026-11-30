@@ -469,9 +469,15 @@ class SuggestTest {
         assert(!result3.willAutoCorrect)
         assertEquals(listOf("BUr", "but", "bit", "buy", "😢", "Butter"), result3.suggestedWordInfoList.map { it.word })
 
+        // an all-capitals word is autocorrected as HeliBoard does while "Trust taps more in acronyms" is off
+        dev.vibeboard.typing.AcroWord.trust = false
         val result4 = getSuggestedWords(false, "BUR", CapsMode.OFF)
         assert(result4.willAutoCorrect)
         assertEquals(listOf("BUR", "BUT", "BUR", "BIT", "BUY", "😢", "BUTTER"), result4.suggestedWordInfoList.map { it.word })
+        // with it on (the default) such a word is taken for an acronym and left alone
+        dev.vibeboard.typing.AcroWord.trust = true
+        val result5 = getSuggestedWords(false, "BUR", CapsMode.OFF)
+        assert(!result5.willAutoCorrect)
     }
 
     @Test fun `suggestions use manual caps modes`() {

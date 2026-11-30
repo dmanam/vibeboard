@@ -1,4 +1,4 @@
-> **Note:** this is HeliBoard's upstream README, kept unchanged below for reference. It describes HeliBoard, not Vibeboard. Its links, badges, screenshots, store listings, donation and funding links, issue and translation pages all belong to HeliBoard and its authors; they do not apply to this fork. Vibeboard's own description is in [README.md](README.md), its privacy statement in [PRIVACY.md](PRIVACY.md).
+> **Note:** this is HeliBoard's upstream README, kept below for reference, unchanged but for the links to HeliBoard's own contribution and AI guidelines. It describes HeliBoard, not Vibeboard. Its links, badges, screenshots, store listings, donation and funding links, issue and translation pages all belong to HeliBoard and its authors; they do not apply to this fork. Vibeboard's own description is in [README.md](README.md), its privacy statement in [PRIVACY.md](PRIVACY.md).
 
 # HeliBoard
 HeliBoard is a privacy-conscious and customizable open-source keyboard, based on AOSP / OpenBoard.
@@ -15,7 +15,7 @@ Does not use internet permission, and thus is 100% offline.
    * [Reporting Issues](#reporting-issues)
    * [Translations](#translations)
    * [To Community](#to-community)
-   * [Code Contribution](CONTRIBUTING.md)
+   * [Code Contribution](https://github.com/HeliBorg/HeliBoard/blob/main/CONTRIBUTING.md)
 - [Links](#links)
 - [License](#license)
 - [Credits](#credits)
@@ -63,7 +63,7 @@ Before opening a new issue, be sure to check the following:
  - **Is the issue still relevant?** Make sure your issue is not already fixed in the latest version of HeliBoard.
  - **Is it a single topic?** If you want to suggest multiple things, open multiple issues.
  - **Did you use the issue template?** It is important to make life of our kind contributors easier by avoiding issues that miss key information to their resolution.
- - **Is it written by a human?** Do not use LLMs or similar to generate issues. Having LLMs help with translation or similar is acceptable, but must be disclosed. See also [AI_USAGE.md](AI_USAGE.md)
+ - **Is it written by a human?** Do not use LLMs or similar to generate issues. Having LLMs help with translation or similar is acceptable, but must be disclosed. See also [AI_USAGE.md](https://github.com/HeliBorg/HeliBoard/blob/main/AI_USAGE.md)
 Note that issues that that ignore part of the issue template will likely get treated with very low priority, as often they are needlessly hard to read or understand (e.g. huge screenshots, not providing a proper description, or addressing multiple topics). Blatant violation of the guidelines may result in the issue getting closed.
 
 If you're interested, you can read the following useful text about effective bug reporting (a bit longer read): https://www.chiark.greenend.org.uk/~sgtatham/bugs.html
@@ -96,7 +96,7 @@ You can share your themes, layouts and dictionaries with other people:
   * note that there will not be any further dictionaries added to this app, but you can add dictionaries to the [dictionaries repository](https://codeberg.org/Helium314/aosp-dictionaries)
 
 ## Code Contribution
-See [Contribution Guidelines](CONTRIBUTING.md)
+See [Contribution Guidelines](https://github.com/HeliBorg/HeliBoard/blob/main/CONTRIBUTING.md)
 
 # Links
 * Info

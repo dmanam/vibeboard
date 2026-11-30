@@ -104,26 +104,26 @@ object FnKeys {
     /** whether [stock] is a function key that may lose area on [keyboard] now */
     @JvmStatic fun plays(keyboard: Keyboard, stock: Key) = on && !KeyPriors.oldRule && kindOf(stock.code) != null && KeyPriors.applicable(keyboard)
 
-    /** the code (mapped) that takes a touch printed on the function key [stock], [TapField.KEEP] when it keeps it or takes no part */
-    fun decide(s: KeyPriors.Snapshot, keyboard: Keyboard, x: Int, y: Int, stock: Key, why: IntArray?, odds: DoubleArray? = null): Int {
+    /** the code (mapped) that takes a touch printed on the function key [stock], [TapField.KEEP] when it keeps it or takes no part; [acro]: with the reduced context weight of an acronym-like word ([KeyPriors.decide]) */
+    fun decide(s: KeyPriors.Snapshot, keyboard: Keyboard, x: Int, y: Int, stock: Key, why: IntArray?, acro: Boolean = false, odds: DoubleArray? = null): Int {
         if (!plays(keyboard, stock)) return TapField.KEEP
         val cell = cellOf(keyboard, stock) ?: return TapField.KEEP
         val k = kindOf(stock.code)!!
         val r = rates
-        return s.field(KeyPriors.mode).decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, s.prior.touches == 0), r.bias(k), why, odds)
+        return s.field(KeyPriors.mode, KeyPriors.touchTail, acro).decideFunction(x.toDouble(), y.toDouble(), cell, r.share(k, s.prior.touches == 0), r.bias(k), why, odds)
     }
 
     // ---- what became of a press (main thread)
 
-    /** the first decision of a touch with the snapshot [s]: [out] the key it got, [stock] the printed one */
-    fun noteDown(s: KeyPriors.Snapshot, keyboard: Keyboard, x: Int, y: Int, stock: Key, out: Key) {
+    /** the first decision of a touch with the snapshot [s]: [out] the key it got, [stock] the printed one, [acro]: decided with the reduced context weight */
+    fun noteDown(s: KeyPriors.Snapshot, keyboard: Keyboard, x: Int, y: Int, stock: Key, out: Key, acro: Boolean = false) {
         if (!on || !VbCollect.collectingTaps()) return
         val start = s.prior.touches == 0
         VbCollect.countOnly(PREFIX + ALL + "." + bin(start))
         val k = kindOf(stock.code)
         if (k == null || cellOf(keyboard, stock) == null) return
         val odds = DoubleArray(1)
-        decide(s, keyboard, x, y, stock, null, odds)
+        decide(s, keyboard, x, y, stock, null, acro, odds)
         val near = HashSet<Int>()
         for (c in s.field(KeyPriors.mode).codes) if (!dev.vibeboard.collect.Keys.isDigit(c) && PriorRule.near(s.geometry, c, x.toDouble(), y.toDouble(), KeyPriors.REACH)) near.add(c)
         watch.down(FnWatch.Press(k, start, 1.0 / (1.0 + exp(-odds[0])), near, if (out === stock) FnWatch.NONE else VbTouch.mapKey(out.code)))

@@ -674,6 +674,8 @@ class TuningLog(private val day: () -> Long) {
         try { d.cascade?.let { c -> if (d.wouldKind in 0..2) InTimeLook.fill(c, d.candidates, o.decoderStrings, if (d.wouldKind == 0) d.candidates.indexOfFirst { it.isLiteral } else d.wouldIndex) } } catch (_: Throwable) {}
         // the speed check after a model import (dev.vibeboard.llm.ModelSpeed): one count per word the model was asked about, in time or not
         try { d.cascade?.let { c -> if (c.asked == 1 && c.inTime >= 0) dev.vibeboard.llm.ModelSpeed.note(dev.vibeboard.llm.ModelProfiles.activeIdentity, c.inTime == 1) } } catch (_: Throwable) {}
+        // the test hook (off by default): one line per word the model was asked about, numbers only (the acceptance and timing measurements read it)
+        try { d.cascade?.let { c -> if (dev.vibeboard.engine.TestHook.on && c.asked == 1) android.util.Log.d(dev.vibeboard.engine.TestHook.TAG, "cascade asked=1 inTime=${c.inTime} answerMs=${c.answerMs ?: -1f} commitMs=${c.commitMs ?: -1f}") } } catch (_: Throwable) {}
     }
 
     /**

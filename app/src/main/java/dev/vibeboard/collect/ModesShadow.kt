@@ -83,7 +83,9 @@ object ModesShadow {
     /** a labeled tap as the background thread needs it (copied on the main thread); [seed]: the tap sample to start the learners from (the first tap only) */
     class Job(val snap: KeyPriors.Snapshot, val table: OffsetTable?, val x: Double, val y: Double, val printed: Int, val target: Int, val plain: Boolean,
               val given: Int, val acting: Int, val actingParams: TapFieldParams, val week: Int, val store: StatsStore, val epoch: Int,
-              val tier: Int = 0, val seed: Seed? = null)
+              val tier: Int = 0, val seed: Seed? = null,
+              /** the touch was decided with the reduced context weight of "Trust taps more in acronyms" (Tap.acroInfo bit 4): every configuration is replayed with its weight reduced the same way */
+              val acro: Boolean = false)
     /** the tap sample's rows of one profile, copied on the main thread under the store's lock */
     class Seed(val rows: List<TapSample>, val geometry: KeyGeometry, val pitch: Double, val profile: Int)
 
@@ -123,7 +125,7 @@ object ModesShadow {
             val table = VbPosture.decidingTable(s.signature, s.offsets)
             var seed: Seed? = null
             if (!seedTaken && t.pitch > 0) { seedTaken = true; if (store.sample.isNotEmpty()) seed = Seed(ArrayList(store.sample), t.geometry, t.pitch.toDouble(), store.profileId(t.geometry)) }
-            val j = Job(s, table, x, y, pc, target, plain, t.code, a, KeyPriors.fieldParams(KeyPriors.mode), week, store, epoch, tier, seed)
+            val j = Job(s, table, x, y, pc, target, plain, t.code, a, KeyPriors.fieldParams(KeyPriors.mode, KeyPriors.touchTail, (t.acroInfo and 4) != 0), week, store, epoch, tier, seed, (t.acroInfo and 4) != 0)
             if (inlineForTest) { process(listOf(j)); return }
             if (!queue.offer(j)) { store.count(week, PREFIX + "dropped"); if (seed != null) seedTaken = false; return }
             startWorker()
@@ -230,11 +232,11 @@ object ModesShadow {
         val n = CONFIGS.size
         val keys = IntArray(n); val learnedUsed = BooleanArray(n); val taps = arrayOfNulls<GammaTap>(n)
         for (i in CONFIGS.indices) {
-            val f = if (i == j.acting) (if (j.table == null) s.builtField(ca.mode, ca.tail) else null) ?: KeyPriors.buildFieldWith(s.geometry, s.touch, offsets, s.prior, j.actingParams)
+            val f = if (i == j.acting) (if (j.table == null && !j.acro) s.builtField(ca.mode, ca.tail) else null) ?: KeyPriors.buildFieldWith(s.geometry, s.touch, offsets, s.prior, j.actingParams)
                 else {
                     val lg = learned(i)
                     learnedUsed[i] = lg != null && ContextWeight.custom() == null
-                    KeyPriors.buildFieldWith(s.geometry, s.touch, offsets, s.prior, CONFIGS[i].params(lg))
+                    KeyPriors.buildFieldWith(s.geometry, s.touch, offsets, s.prior, CONFIGS[i].params(lg).let { if (j.acro) KeyPriors.acroScaled(it) else it })
                 }
             if (i == 0 && !f.isCandidate(j.target)) return null
             keys[i] = f.decide(j.x, j.y, j.printed)

@@ -159,6 +159,8 @@ fun VibeboardDataScreen(onClickBack: () -> Unit) {
                     description = stringResource(R.string.vb_data_export_summary),
                     onClick = { exportLauncher.launch("vibeboard-data.json.gz") },
                 )
+                Preference(name = stringResource(R.string.vb_share_row), description = stringResource(R.string.vb_share_summary),
+                    onClick = { helium314.keyboard.settings.SettingsDestination.navigateTo(helium314.keyboard.settings.SettingsDestination.ShareStats) })
                 Preference(
                     name = stringResource(R.string.vb_data_erase),
                     description = stringResource(R.string.vb_data_erase_summary),

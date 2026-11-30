@@ -66,7 +66,7 @@ class SettingsBlockTest {
         val d = CollectData(StatsStore(), TimingLog { 20779L }, TuningLog { 20779L })
         val text = CollectCodec.toText(d, mapOf("app_version" to "0.1.0"), block(prefs()))
         assertTrue(text.contains("\"settings\":{\"version\":1,\"entries\":["))
-        assertEquals(48, CollectCodec.SCHEMA)
+        assertEquals(49, CollectCodec.SCHEMA)
         val back = CollectCodec.fromText(text, { 20779L })
         assertEquals(CollectCodec.toText(d), CollectCodec.toText(back))
     }

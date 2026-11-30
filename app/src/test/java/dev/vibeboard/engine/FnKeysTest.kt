@@ -12,6 +12,7 @@ import dev.vibeboard.engine.decode.KeyPriorParams
 import dev.vibeboard.engine.decode.TapMode
 import dev.vibeboard.engine.decode.TouchModel
 import dev.vibeboard.shadow.ShadowTouch
+import dev.vibeboard.typing.AcroWord
 import helium314.keyboard.ShadowInputMethodService
 import helium314.keyboard.keyboard.Key
 import helium314.keyboard.keyboard.KeyDetector
@@ -19,6 +20,7 @@ import helium314.keyboard.keyboard.Keyboard
 import helium314.keyboard.keyboard.KeyboardElement
 import helium314.keyboard.keyboard.KeyboardSwitcher
 import helium314.keyboard.keyboard.internal.keyboard_parser.floris.KeyCode
+import helium314.keyboard.latin.CapsMode
 import helium314.keyboard.latin.LatinIME
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.utils.prefs
@@ -116,6 +118,26 @@ class FnKeysTest {
         FnKeys.on = false; val off = map()
         FnKeys.on = true
         assertEquals(off, map())
+    }
+
+    /** "Trust taps more in acronyms": a touch on a function key is decided with the reduced context weight too, and is not compared with the full one */
+    @Test fun inAnAcronymAFunctionKeyGivesUpLess() {
+        try {
+            FnKeys.on = true; AcroWord.trust = true
+            KeyPriors.publishForTest(snapshot(peaked('x'.code)))
+            fun taken(m: Map<Pair<Int, Int>, Key>) = m.filter { (p, k) -> FnKeys.kindOf(stock(p.first, p.second).code) != null && k.code == 'x'.code }.keys
+            AcroWord.update("hello", CapsMode.OFF); val ordinary = taken(map())
+            AcroWord.update("LLM", CapsMode.OFF); val acronym = taken(map())
+            assertTrue(ordinary.isNotEmpty())
+            assertTrue(acronym.size < ordinary.size && ordinary.containsAll(acronym), "${acronym.size} of ${ordinary.size}")
+            val d = KeyDetector().also { it.setKeyboard(kb, 0f, 0f) }
+            for (p in ordinary) {
+                KeyPriors.takeDownAcro(); d.vbRefresh(); d.detectHitKey(p.first, p.second)
+                assertEquals(6, KeyPriors.takeDownAcro(), "capitals, decided with the reduced weight, not compared")
+            }
+            AcroWord.trust = false
+            assertEquals(ordinary, taken(map()), "the setting off: as in any other word")
+        } finally { AcroWord.trust = AcroWord.DEFAULT; AcroWord.update("", CapsMode.OFF) }
     }
 
     @Test fun thePictureIsTheDecision() {

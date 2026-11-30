@@ -132,6 +132,44 @@ class EnginePriorityTest {
         assertEquals(listOf("table", "pred"), log.order.toList())
     }
 
+    @Test fun aDecisionPreemptsARunningKeyTableWhichRunsAgainRightAfterIt() {
+        // the decision of the word being typed must never wait for the next word's key-target table (asked at the touch-down of Space): the table job stops,
+        // goes back to the head of its queue and is answered after the decision; the decision's wait is logged by what held it
+        val b = FakeBackend(stepDelayMs = 60)
+        val e = engine(b)
+        val events = Collections.synchronizedList(ArrayList<String>())
+        e.eventListener = LlmEngine.EngineListener { kind, _ -> events += kind }
+        val log = Log()
+        e.predictTable("next word ", log.cb("table"))
+        waitFor("the table job runs") { "next word " in b.contexts }
+        val t0 = System.nanoTime()
+        e.score(ScoreRequest("the decision ", listOf("x")), Purpose.DECISION, log.cb("decision"))
+        waitDone(log, "decision", "table")
+        assertEquals(listOf("decision", "table"), log.order.toList(), "the decision went first: ${log.outcomes}")
+        assertIs<LlmOutcome.Done<*>>(log.outcomes["table"], "the table was put back and answered, not lost")
+        assertEquals(listOf("next word ", "the decision ", "next word "), b.contexts.filter { it != "warm up " }, "it ran again after the decision")
+        assertTrue("llm_decision_wait_table" in events, "the decision's wait is timed by its blocker: $events")
+        assertTrue("llm_preempted_context" in events)
+        assertTrue((System.nanoTime() - t0) / 1e6 < 5000)
+    }
+
+    @Test fun aDecisionStillWaitsForARunningContextPrefetchOfItsOwnText() {
+        // the prefetch evaluates the text before the word, which the decision needs: aborting it would only lose that work
+        val b = FakeBackend(stepDelayMs = 40)
+        val e = engine(b)
+        val events = Collections.synchronizedList(ArrayList<String>())
+        e.eventListener = LlmEngine.EngineListener { kind, _ -> events += kind }
+        val log = Log()
+        val ctxDone = CountDownLatch(1)
+        e.prefetch("before the word ") { if (it != null) log.order += "ctx"; ctxDone.countDown() }
+        waitFor("the prefetch runs") { "before the word " in b.contexts }
+        e.score(ScoreRequest("before the word ", listOf("x")), Purpose.DECISION, log.cb("decision"))
+        waitDone(log, "decision")
+        assertTrue(ctxDone.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf("ctx", "decision"), log.order.toList())
+        assertTrue("llm_decision_wait_context" in events, "$events")
+    }
+
     @Test fun lowPriorityWorkRunsLastOnlyTheNewestWaitsAndAnythingAbortsIt() {
         val b = FakeBackend(stepDelayMs = 30)
         val e = engine(b)

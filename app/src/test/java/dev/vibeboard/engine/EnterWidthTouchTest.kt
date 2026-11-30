@@ -116,6 +116,6 @@ class EnterWidthTouchTest {
             val narrowBorder = w * 0.90f; val halfBorder = w * 0.875f; val wideBorder = w * 0.85f
             out.append("setting $s: taps at x=0.84W ${tap(wideBorder - 8, y).take(6)}, 0.86W ${tap((wideBorder + halfBorder) / 2, y).take(6)}, 0.88W ${tap(halfBorder + 8, y).take(6)}, 0.89W ${tap(w * 0.89f, y).take(6)}, 0.91W ${tap(narrowBorder + 8, y).take(6)}\n")
         }
-        File(System.getProperty("user.home") + "/jobs/ew_taps.txt").writeText(out.toString())
+        System.getenv("VB_EW_TAPS_OUT")?.let { File(it).writeText(out.toString()) }   // the report of every border, for reading by hand
     }
 }

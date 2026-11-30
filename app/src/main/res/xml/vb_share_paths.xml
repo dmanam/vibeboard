@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the one folder the share sheet may read: the share export the person looked at and chose to send (dev.vibeboard.collect.ShareFiles) -->
+<paths>
+    <cache-path
+        name="vb_share"
+        path="share/"/>
+</paths>

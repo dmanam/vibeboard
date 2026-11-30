@@ -108,6 +108,7 @@ class VbInputTest : VbInputHarness() {
         FakeDictionary.defaultTyping = listOf(word("Monday", 700000), word("Money", 500000), word("McDonald's", 400000))
         typeShifted("monady ")
         assertEquals("Monday ", text) // Shift on the first letter: normal capitalized autocorrection
+        dev.vibeboard.typing.AcroWord.trust = false // HeliBoard: an all-capitals word is autocorrected like any other ("Trust taps more in acronyms" off)
         FakeKeyboard.element = KeyboardElement.ALPHABET_SHIFT_LOCKED
         type("MONADY")
         FakeKeyboard.element = KeyboardElement.ALPHABET
@@ -115,6 +116,13 @@ class VbInputTest : VbInputHarness() {
         assertEquals("Monday MONDAY ", text)
         type("McDonalds ")
         assertEquals("Monday MONDAY McDonalds ", text) // capital in the middle: left alone
+        dev.vibeboard.typing.AcroWord.trust = true // the default: an all-capitals word typed with Caps Lock is an acronym, left alone
+        setText("")
+        FakeKeyboard.element = KeyboardElement.ALPHABET_SHIFT_LOCKED
+        type("MONADY")
+        FakeKeyboard.element = KeyboardElement.ALPHABET
+        type(" ")
+        assertEquals("MONADY ", text)
     }
 
     @Test fun `automatic capitalisation of sentences still works when it is switched on`() {

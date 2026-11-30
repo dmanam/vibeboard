@@ -100,6 +100,7 @@ The full statement, checked against the code, is [PRIVACY.md](PRIVACY.md). In sh
   device model and the keyboard geometry; it does **not** hold typed text, words or the personal word store. It is still not
   anonymous (it shows how you type and on what phone): do not publish one, and do not attach one to a bug report.
   Format: [docs/vibeboard-collect-schema.md](docs/vibeboard-collect-schema.md).
+- **Share statistics with the developer** (optional, Settings > Your data and privacy): a small file of numbers only, made by an allowlist, with no words or text of any kind, no phone maker or model and no time finer than a week, plus a random identifier you can reset. You read the exact file on the screen first; nothing is built, sent or shared until you tap Share, and then Android's share sheet asks which app should send it (the keyboard itself still has no internet permission). The developer uses the files only in aggregate, to tune defaults, and never publishes a person's file or its rows. Format: [docs/vibeboard-collect-schema.md](docs/vibeboard-collect-schema.md), "The share export".
 - **Backup**: "Include learned data in Android backup" is on by default and puts a readable copy of the learned data (including your
   words) into the Android/Google backup. Switch it off if you do not want that. To move to a new phone, make the backup file under Settings > Advanced > Backup and restore: one file with the settings, the typing history and everything learned. It is not encrypted and contains your vocabulary, so keep it somewhere private. Restoring also accepts the passphrase-protected file that the pre-release 0.3.0-rc2 could make.
 
@@ -122,7 +123,7 @@ licenses are listed in [NOTICE](NOTICE) and on that screen.
 
 Prerequisites (this is all that is needed; the versions are pinned in the Gradle files):
 
-- JDK 17
+- JDK 21 (the app's unit tests need it: Robolectric runs SDK 36 on Java 21 only; the app and its libraries are still Java 17 bytecode)
 - Android SDK with platform 37 (compile and target SDK 37), the NDK versions `28.0.13004108` (app) and `28.2.13676358` (language-model
   library) and CMake `3.31.6`, all from the SDK manager. Gradle downloads the matching build tools itself once you have accepted the SDK licenses.
 - Git, for the `llama.cpp` submodule. Your SDK location goes in `local.properties` (`sdk.dir=/path/to/sdk`; the file is ignored by git),
@@ -155,7 +156,6 @@ APKs are written to `app/build/outputs/apk/`.
 Please use the issue tracker of this repository. Include the version (Settings > About), the Android version and phone model, the app you
 typed in, and what you expected. **Do not attach exports, logs or screenshots of what you typed** unless you have read what they contain
 (see [Privacy](#privacy)). Pull requests are welcome; run the unit tests first (all of them must pass) and keep to the conventions below.
-[CONTRIBUTING.md](CONTRIBUTING.md) and [AI_USAGE.md](AI_USAGE.md) are HeliBoard's documents, kept for reference.
 
 ## License
 

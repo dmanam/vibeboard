@@ -57,7 +57,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | FunctionKeys.BIAS_WEIGHT | 4.0 | assumption | pseudo-slips of the starting correction (round: a handful of slips moves it) |
 | FunctionKeys.BIAS_MIN | -2.0 | assumption | bound of the learned correction (nats, about 1 to 7) |
 | FunctionKeys.BIAS_MAX | 2.0 | assumption | bound of the learned correction (nats, about 7 to 1) |
-| FunctionKeys.MAX_LEAD | 2.0 | simulation | Gaussian taps with a tail at synthetic keys, leads 2, 3 and 4 compared (docs/engine-decoder.md section 124); as DIGIT_LEAD |
+| FunctionKeys.MAX_LEAD | 2.0 | simulation | Gaussian taps with a tail at synthetic keys, leads 2, 3 and 4 compared (docs/engine-decoder.md section 126); as DIGIT_LEAD |
 | FunctionKeys.MIN_SHARE | 1e-4 | design | the floor of the probabilities inside the context term ([TapFieldParams.minProb]) |
 
 ## SpaceEdge.kt (the space bar's learned edge)
@@ -169,3 +169,12 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.NOT_READY | 1 | design | outcome code: in play but not ready (late or missing) |
 | KeyPriors.READY_SAME | 2 | design | outcome code: ready and the key unchanged |
 | KeyPriors.READY_CHANGED | 3 | design | outcome code: ready and it changed the key |
+
+## AcronymLike.kt (acronym-like words: the context factor and the decoder's limit)
+
+| constant | value | class | source |
+|---|---|---|---|
+| AcronymLike.CONTEXT_FACTOR | 0.25 | design | the context weight in an acronym-like word is a quarter of the mode's: a sure wrong prediction (11 nats at weight 1.2 in Free) falls below the touch evidence of a clean tap (about 5 nats at the generic width) and keeps a small say at a border; no data of anyone's typing can choose it (docs section 125) |
+| AcronymLike.MIN_CAPITALS | 2 | design | two capitals typed with Shift: one capital is a name's initial or I (docs section 125) |
+| AcronymLike.MIN_LEARNED_PREFIX | 2 | assumption | two letters of a learned all-capitals word before its start counts, so that a single first letter does not change every word that begins with it |
+| AcronymLike.FAR_NATS_PER_LETTER | -2.0 | geometry | the touch density per tap at the generic width 0.23 key pitches is about +1.1 nats at a key's middle and -2.0 nats at 0.57 pitch: on average a tap at the edge of its key |

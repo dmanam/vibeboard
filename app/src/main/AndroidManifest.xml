@@ -118,6 +118,16 @@ SPDX-License-Identifier: Apache-2.0 AND GPL-3.0-only
                 android:resource="@xml/clipboard_provider_path"/>
         </provider>
 
+        <!-- vibeboard: hands the share export (a file in the cache the person has just looked at) to the share sheet; the app has no internet permission, the person picks the app that sends it -->
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/vb_share_paths"/>
+        </provider>
+
         <!-- vibeboard: upstream's file provider for the gesture data archives is removed with the feature (see GestureDataGatheringSettings.AVAILABLE) -->
     </application>
 

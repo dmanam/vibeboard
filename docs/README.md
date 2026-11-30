@@ -14,7 +14,7 @@ the detail behind them.
 | Where a number in the code comes from (public data, geometry, simulation, or a stated assumption) | [constants-provenance.md](constants-provenance.md) |
 | How to check by hand that learned data survives a backup and restore | [vibeboard-backup-check.md](vibeboard-backup-check.md) |
 | Licenses and credits | [NOTICE](../NOTICE), [LICENSE](../LICENSE), [README.md](../README.md#license) |
-| HeliBoard's own features, layouts and contribution rules | [README-HeliBoard.md](../README-HeliBoard.md), [layouts.md](../layouts.md), [CONTRIBUTING.md](../CONTRIBUTING.md) (they describe HeliBoard, not this project) |
+| HeliBoard's own features and layouts | [README-HeliBoard.md](../README-HeliBoard.md), [layouts.md](../layouts.md) (they describe HeliBoard, not this project) |
 
 ## How to read engine-decoder.md
 

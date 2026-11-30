@@ -12,7 +12,7 @@ page is a bug.
   logic did with each word, as numbers. It does not store the text you type, with these exceptions: the word store of "learned capitals", the
   **personal language store** (your words and frequent word pairs and triples, with counts, and also words typed after a leading sign such as `@`, `#` or `/`, and web addresses; below), the
   **learned corrections** (a typed string and the word you corrected it to, with counts; below) and the **correction log**, a debug aid that is off by default and does keep text (below).
-- Nothing leaves the device unless **you export a file by hand** and then move it somewhere yourself, **or you leave "Include learned
+- Nothing leaves the device unless **you export a file by hand** and then move it somewhere yourself, **or you tap Share on the optional "Share statistics with the developer" screen** (below), **or you leave "Include learned
   data in Android backup" on** (it is on by default; see "Backup of learned data"), which puts your settings, typing history, clipboard and a plain copy of the learned data into the app's
   Android backup (Google backup and phone-to-phone transfer), **or you make the backup file** (Settings > Advanced > Backup and restore: one plain file, not encrypted) and move it somewhere yourself.
 - Two more places that hold what you typed or copied come from HeliBoard and are **plain, not encrypted**: its **typing history** (the words you type and the pairs you repeat, one file per language) and its **clipboard history** (on by default: what you copy, kept 10 minutes unless you change that). Both are in the Android backup and in the settings backup file; "Forget everything I typed" and "Erase collected data" clear them (see "Inherited HeliBoard features" and "Turning it off and erasing").
@@ -134,6 +134,7 @@ to share them) is removed from this fork: it has no screens or strings, nothing 
 Nothing, unless you act (or leave the Android backup on, which it is by default: see "Backup of learned data"):
 
 - **Export logs** (Settings > Your data and privacy) writes one gzip-compressed JSON file through the system file picker, to a place you choose.
+- **Share statistics with the developer** (same screen, optional) shows you a numbers-only file and, only when you tap Share, gives it to Android's share sheet; you choose the app that sends it (see "Sharing statistics with the developer (optional)").
   What happens to the file afterwards is up to you.
 - The editor trace can be saved to a file or copied to the clipboard. A clipboard is readable by clipboard managers and, on some Android
   versions, by other apps.
@@ -159,6 +160,10 @@ It is not anonymous. In particular:
 - The device model and screen geometry can identify the phone.
 
 Treat an export like a recording of how you type, and do not publish or share one without thinking about that.
+
+## Sharing statistics with the developer (optional)
+
+Settings > Your data and privacy > "Share statistics with the developer" makes a second, much smaller file, for people who want to help tune the defaults. It is **opt-in and manual**: nothing is built, written or sent until you open that screen, and nothing leaves the phone until you have read the file there and tapped Share, which hands the exact file you saw to Android's share sheet; you choose the app that sends it (the keyboard itself still cannot send anything, it has no INTERNET permission). The file is made by an allowlist from the normal export, so only numbers and fixed identifiers get through: counts and sums (where your taps land on each key, which keys are confused, how often each correction acted, how long the keyboard's steps take), the settings' switches, numbers and choices, the key layout in units of the key width, the Android version, a rough screen class (small, phone or tablet), the app version, the week, and a random identifier that you can replace at any time. It **never** holds a word or any text, learned entries, fragments or fingerprints of text, app names, the phone's maker or model, the screen's pixel size, text settings, or any time finer than a week; everything that is not on the list is left out, and the screen shows how many items were. Two files carry the same identifier until you make a new one, so they can be linked to each other, and by nothing else. The developer uses the files in aggregate (pooled numbers, to choose better defaults) and never publishes a person's file or its rows. It is still a description of how you tap, how fast and how accurately you type, and in which weeks. The format is in docs/vibeboard-collect-schema.md ("The share export").
 
 ## Turning it off and erasing
 

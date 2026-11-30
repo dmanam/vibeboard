@@ -31,6 +31,7 @@ object TestHook {
     const val TAG = "VbTestHook"
     const val OFFSETS_FILE = "vb_test_offsets.txt"
     const val HAPTICS_REQUEST = "vb_test_haptics.txt"
+    const val SHAPES_REQUEST = "vb_test_shapes.txt"
     const val CHECK_MS = 500L
     /** [PriorTouch]: the touch was not in play for a prior at all (setting off, popup or another kind of keyboard) */
     const val NOT_IN_PLAY = -1
@@ -59,6 +60,30 @@ object TestHook {
             for ((i, l) in lines.withIndex()) android.util.Log.d(TAG, "haptics $i $l")
             android.util.Log.d(TAG, "haptics done lines=${lines.size} sha=${dev.vibeboard.feedback.HapticPlanner.tableSha()}")
         } catch (_: Throwable) { android.util.Log.d(TAG, "haptics failed") }
+    }
+
+    /**
+     * With the hook on, the file [SHAPES_REQUEST] in the files directory asks for the next picture of the key shapes as numbers, made with the context in effect
+     * (or with none expected: a mode without context): the decision at every pixel of the view ([KeyViz.labels], what a tap gets there) against the printed cells.
+     * One log line per key, `shapes key=CODE cell=N own=N area=N` (pixels of its printed cell, of that cell it keeps, of the view it owns), then
+     * `shapes done keys=N w=W h=H mode=M tail=T gamma=G prior=yes|no model=yes|no`; the file is removed. For the acceptance step "golden-rest". No text.
+     */
+    @JvmStatic fun shapesOnRequest(keyboard: Keyboard, cx: Int, cy: Int, hit: KeyHit?, prior: KeyPriors.Snapshot?, w: Int, h: Int, expected: Boolean) {
+        if (!on) return
+        val d = dir ?: return
+        val f = File(d, SHAPES_REQUEST)
+        try {
+            if (!f.isFile || (expected && prior == null) || w <= 0 || h <= 0) return
+            f.delete()
+            val eff = KeyViz.labels(keyboard, cx, cy, hit, prior, w, h)
+            val stock = KeyViz.labels(keyboard, cx, cy, hit, prior, w, h, stockOnly = true)
+            val n = eff.keys.size
+            val cell = IntArray(n + 1); val own = IntArray(n + 1); val area = IntArray(n + 1)
+            for (i in 0 until w * h) { val s = stock.grid[i]; val e = eff.grid[i]; cell[s]++; area[e]++; if (s == e) own[s]++ }
+            for (k in 1..n) android.util.Log.d(TAG, "shapes key=${eff.keys[k - 1].code} cell=${cell[k]} own=${own[k]} area=${area[k]}")
+            android.util.Log.d(TAG, "shapes done keys=$n w=$w h=$h mode=${KeyPriors.mode.pref} tail=${KeyPriors.touchTail} gamma=" + String.format(Locale.ROOT, "%.2f", KeyPriors.gammaInEffect()) +
+                " prior=${if (prior != null) "yes" else "no"} model=${if (prior?.modelLive == true) "yes" else "no"}")
+        } catch (_: Throwable) { android.util.Log.d(TAG, "shapes failed") }
     }
 
     @JvmStatic fun set(v: Boolean) {

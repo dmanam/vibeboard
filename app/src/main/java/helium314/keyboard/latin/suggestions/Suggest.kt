@@ -158,7 +158,12 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             typedWordFirstOccurrenceWordInfo
         )
         // vibeboard: a correction the user blocked on the review screen, or a protected typed string, is never made (LearnedCorrections.blocks)
-        val hasAutoCorrection = vbHasAutoCorrection && !isNumber && !(isCorrectionEnabled && !resultsArePredictions && LearnedCorrections.blocks(typedWordString,
+        // vibeboard: "Trust taps more in acronyms": a word typed as an acronym (two capitals typed with Shift, or Caps Lock) is left alone by the keyboard's own autocorrection too,
+        // unless the word it would become is a learned all-capitals word (dev.vibeboard.typing.AcroWord, docs/engine-decoder.md section 125)
+        val vbAcroWord = !resultsArePredictions && typedWordString.isNotEmpty() && dev.vibeboard.typing.AcroWord.typedWordIs(typedWordString, wordComposer.capitalizedMode)
+        val vbAcroStock = vbAcroWord && vbHasAutoCorrection && !dev.vibeboard.typing.LearnedCapitals.isAllCapsLearned((suggestionsContainer.firstOrNull() ?: suggestionResults.firstOrNull())?.word ?: "")
+        if (vbAcroStock) dev.vibeboard.typing.AcroWord.suppressed("autocorrect")
+        val hasAutoCorrection = vbHasAutoCorrection && !(vbAcroStock && dev.vibeboard.typing.AcroWord.trust) && !isNumber && !(isCorrectionEnabled && !resultsArePredictions && LearnedCorrections.blocks(typedWordString,
             (suggestionsContainer.firstOrNull() ?: suggestionResults.firstOrNull())?.word, "heliboard"))
             // vibeboard: a typed hyphen is never removed or moved by the keyboard's own autocorrection (docs/engine-decoder.md, section "Hyphens")
             && dev.vibeboard.engine.decode.Compounds.keepsHyphens(typedWordString, (suggestionsContainer.firstOrNull() ?: suggestionResults.firstOrNull())?.word ?: typedWordString)
@@ -234,7 +239,8 @@ class Suggest(private val mDictionaryFacilitator: DictionaryFacilitator) {
             else if (!vb.decoderCorrects || !decoderEligible) LiveDecoder.skipped(typedWordString, vb.decoderCorrects && !resultsArePredictions, wordComposer.isResumed)
             else LiveDecoder.decide(typedWordString, LiveDecoder.contextFrom(ngramContext.extractPrevWordsContextArray()), FacilitatorUserDict(mDictionaryFacilitator, Settings.getValues().mBlockPotentiallyOffensive),
                 if (vb.decoderCascade && dev.vibeboard.collect.VbCollect.machinery()) dev.vibeboard.shadow.CascadeLive.Settings(vb.cascadeThreshold, vb.cascadeWaitMs) else null,
-                learnedPair?.let { Pair(it.decoderWord, it.prior) }) // vibeboard: a weaker learned correction is a candidate with its prior
+                learnedPair?.let { Pair(it.decoderWord, it.prior) }, // vibeboard: a weaker learned correction is a candidate with its prior
+                vbAcroWord) // vibeboard: an acronym-like typed word is kept unless the rule says otherwise
         dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.DECODE_LIVE, vbCpu0)
         // vibeboard: every-word asking in shadow (decoder switch off): the same request as a live decision would make, timed for the log; nothing visible changes
         if (!vb.decoderCorrects && vb.modelEveryWord && decoderEligible && dev.vibeboard.collect.VbCollect.collecting())

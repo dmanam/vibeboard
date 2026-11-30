@@ -122,7 +122,8 @@ object LiveDecoder {
     /** 29: the decoder's touch model takes its heavy tail from public taps (4 % x 4, was 4 % x 3) and its per-letter move rates use the letters and doubled letters per word of the public text (4.8 / 0.09, were 4.3 / 0.3) (docs section "Constants from public data") */
     /** 30: swipes only: the likelihood fitted for ranking, a speed-dependent tolerance, stray points and a second search pass when the first finds no word (docs/engine-swipe.md section 10); taps unchanged */
     /** 31: stray spaces: the join of two tokens needs 4 nats (LiveParams.JOIN_MARGIN, was 5); key targets with the touch tail start from (and their learners shrink toward) context weights 0.75 / 1.0 / 1.0 in Protected / Balanced / Free (were 0.5) (docs section "The constants against public typists") */
-    const val RULE_VERSION = 32
+    /** 32: the number row by touch and Free with Balanced's limits at a word start (the key decision only); 33: "Trust taps more in acronyms" (vb_acronym_trust, on by default): a word typed as an acronym (two capitals typed with Shift, or Caps Lock) is kept by the word decoder unless the replacement is a learned all-capitals word or the typed string is far from any key-plausible reading ([dev.vibeboard.engine.decode.AcronymLike.mayReplace]); in the key decision the context weight is multiplied by [dev.vibeboard.engine.decode.AcronymLike.CONTEXT_FACTOR] there (docs section "Trust taps more in acronyms") */
+    const val RULE_VERSION = 33
     /**
      * The first rule version whose word features (the decoder's touch and language-model terms of each reading against the typed string) are those of today:
      * the learner of the decision weights keeps statistics gathered under any version from here to [RULE_VERSION] (dev.vibeboard.collect.VbLearner.sameWordBasis).
@@ -297,7 +298,9 @@ object LiveDecoder {
      */
     fun decide(typed: String, context: List<String> = emptyList(), user: UserDict? = null, cascade: CascadeLive.Settings? = null,
                /** a learned correction of [typed] (dev.vibeboard.typing.LearnedCorrections) that is not automatic here: (word, prior in nats), a candidate like the others */
-               pair: Pair<String, Double>? = null): LiveDecision? {
+               pair: Pair<String, Double>? = null,
+               /** the typed word is acronym-like by what was typed ([dev.vibeboard.typing.AcroWord.typedWordIs]); with "Trust taps more in acronyms" on the decoder then keeps it unless [dev.vibeboard.engine.decode.AcronymLike.mayReplace] says otherwise; off: counted only */
+               acroWord: Boolean = false): LiveDecision? {
         if (!DecoderShadow.liveCorrects) return note(typed, LiveWhy.OFF)
         if (typed.length < MIN_TAPS) return note(typed, LiveWhy.TOO_FEW_TAPS)
         try {
@@ -336,7 +339,13 @@ object LiveDecoder {
             // the cascade: where the decoder is unsure and the on-device model has answered for exactly this word and these candidates, the model's decision stands in for the decoder's
             val cas = if (cascade != null) CascadeLive.evaluate(typed, r, st.asset != null, cascade) else CascadeLive.Eval(-2, null, null)
             // a correction the user blocked on the review screen (or a protected typed string): the typed string stays
-            val output = (cas.output ?: r.output).let { o -> if (o != r.literal && dev.vibeboard.typing.LearnedCorrections.blocks(typed, o, "decoder")) r.literal else o }
+            val output0 = (cas.output ?: r.output).let { o -> if (o != r.literal && dev.vibeboard.typing.LearnedCorrections.blocks(typed, o, "decoder")) r.literal else o }
+            // "Trust taps more in acronyms": an acronym-like typed word is replaced only by a learned all-capitals word, or when the typed string is far from any key-plausible reading
+            val output = if (acroWord && output0 != r.literal && !dev.vibeboard.engine.decode.AcronymLike.mayReplace(!output0.contains(' ') && dev.vibeboard.typing.LearnedCapitals.isAllCapsLearned(output0),
+                    r.ranked.firstOrNull { it.isLiteral }?.touchLogLik ?: Double.NaN, typed.count { it.isLetter() })) {
+                dev.vibeboard.typing.AcroWord.suppressed("decoder")
+                if (dev.vibeboard.typing.AcroWord.trust) r.literal else output0
+            } else output0
             // the edits of the output's reading (and, with the inspector on, of the one-word readings it shows): a small alignment each, under the lock
             val inspect = dev.vibeboard.inspect.DecisionInspector.on
             val editTexts = (if (inspect) r.ranked.filter { !it.isLiteral && it.words == 1 && !it.bksp }.map { it.text }.take(6) else emptyList()).let { l ->

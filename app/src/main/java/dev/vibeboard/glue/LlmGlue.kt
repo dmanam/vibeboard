@@ -498,6 +498,8 @@ class LlmGlueCore(
  * the service's life cycle. Every entry point swallows its exceptions: the model layer must never disturb typing.
  */
 object LlmGlue {
+    /** hidden preference (no setting, not in the search; for measuring): false = the decision request waits for a running key-target table job instead of stopping it (LlmEngine.decisionPreemptsTable); default true */
+    const val PREF_DECISION_PREEMPTS_TABLE = "vb_decision_preempts_table"
     @Volatile private var app: Context? = null
     @Volatile private var prefs: SharedPreferences? = null
 
@@ -512,7 +514,9 @@ object LlmGlue {
     }
 
     /** Model events (load time, unloads and why) go to the timing log: the phase gate counts how often Android makes us reload. */
-    private val engineEvents = LlmEngine.EngineListener { kind, ms -> Timing.record(kind, ms, 1); if (kind.startsWith("llm_unload")) try { core.markCold() } catch (_: Throwable) {} }
+    private val engineEvents = LlmEngine.EngineListener { kind, ms -> Timing.record(kind, ms, 1)
+        if (dev.vibeboard.engine.TestHook.on && (kind.startsWith("llm_decision_wait_") || kind.startsWith("llm_preempted_"))) android.util.Log.d(dev.vibeboard.engine.TestHook.TAG, "model $kind ms=" + String.format(java.util.Locale.ROOT, "%.1f", ms))
+        if (kind.startsWith("llm_unload")) try { core.markCold() } catch (_: Throwable) {} }
 
     /**
      * The model was replaced or removed (an import over the old one, a deletion; also by another process, see [fieldChanged]): everything that was derived
@@ -595,7 +599,7 @@ object LlmGlue {
 
     private fun engine(): LlmEngine {
         val a = app ?: throw IllegalStateException("not initialized")
-        return LlmRuntime.get(a, prefs).engine.also { it.eventListener = engineEvents }
+        return LlmRuntime.get(a, prefs).engine.also { it.eventListener = engineEvents; it.decisionPreemptsTable = prefs?.getBoolean(PREF_DECISION_PREEMPTS_TABLE, true) != false }
     }
 
     /** whether a model is installed and loaded now (no load is started; the key-target shadow of model-mixed key targets counts only then) */

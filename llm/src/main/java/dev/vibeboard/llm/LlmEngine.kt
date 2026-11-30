@@ -31,6 +31,10 @@ class ScoreRequest(val textBeforeCursor: String, val candidates: List<String>, v
  *    loaded (never loads it), and any other job, a context prefetch included, aborts it while it runs ("superseded"; it is not put back).
  * Every purpose keeps only the newest waiting job (a replaced one is answered "superseded").
  */
+/** [LlmEngine] job blockers (what ran when a job was queued) */
+const val BLOCKER_IDLE = -1
+const val BLOCKER_CONTROL = -2
+
 object Purpose {
     const val DECISION = 0
     const val CONTEXT = 1
@@ -93,6 +97,8 @@ class LlmEngine(
      */
     fun interface EngineListener { fun onEngineEvent(kind: String, ms: Float) }
     @Volatile var eventListener: EngineListener? = null
+    /** a decision request stops a running key-target table job (put back, answered after it); false: it waits for it, the order before (a hidden preference, for measuring) */
+    @Volatile @JvmField var decisionPreemptsTable = true
 
     /**
      * Keeps the next-token distribution of a word boundary: after [predict] has evaluated the text before the next word, it gets that text, the best
@@ -161,7 +167,7 @@ class LlmEngine(
         if (lines.size >= 2 && lines[1] == settings.appVersion) lines[0].toIntOrNull() ?: 0 else 0
     } catch (_: Throwable) { 0 }
 
-    private abstract class JobBase : Job { override var epoch = 0 }
+    private abstract class JobBase : Job { override var epoch = 0; override var queuedNs = 0L; override var blocker = BLOCKER_IDLE }
     private interface Job {
         /** the engine's [generation] when the job was queued: a job of an older generation was asked for a model that has been replaced */
         var epoch: Int
@@ -171,6 +177,9 @@ class LlmEngine(
         val table: Boolean get() = false
         fun run(): Boolean          // false: the model must be considered broken
         fun drop(outcome: String)   // never ran: "superseded" or "stopped"
+        /** when it was queued ([System.nanoTime]) and what ran then ([blockerOf]): the decision requests time their wait by what held them */
+        var queuedNs: Long
+        var blocker: Int
     }
 
     private val lock = ReentrantLock()
@@ -443,7 +452,7 @@ class LlmEngine(
             override fun run(): Boolean {
                 val t0 = System.nanoTime()
                 val ctx = backend.setContext(textBeforeCursor)
-                if (ctx.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
+                if (ctx.status == LlmStatus.CANCELLED) { if (!(isTable && yieldIfPreempted())) deliver(callback, LlmOutcome.Superseded); return true }
                 if (ctx.status != LlmStatus.OK) return failJob(callback, "context", "context evaluation failed")
                 val t1 = System.nanoTime()
                 // the same distribution, read further when the key prior keeps it ([boundaryTap]): one partial sort, no extra decode
@@ -460,7 +469,7 @@ class LlmEngine(
                 val words = try { gather(top) } catch (_: Throwable) { emit("llm_gather_error", 0f); deliver(callback, LlmOutcome.Failed("gathering failed")); return true }
                 val t2 = System.nanoTime()
                 val s = if (words.isEmpty()) ScoreInfo(LlmStatus.OK) else backend.scoreWords(words)
-                if (s.status == LlmStatus.CANCELLED) { deliver(callback, LlmOutcome.Superseded); return true }
+                if (s.status == LlmStatus.CANCELLED) { if (!(isTable && yieldIfPreempted())) deliver(callback, LlmOutcome.Superseded); return true }
                 if (s.status != LlmStatus.OK || s.words.size != words.size) return failJob(callback, "score", "scoring failed")
                 val t3 = System.nanoTime()
                 account(ctx, s)
@@ -554,6 +563,7 @@ class LlmEngine(
     private fun enqueue(job: Job) {
         val p = job.purpose
         job.epoch = generation
+        job.queuedNs = System.nanoTime()
         val replaced = ArrayList<Job>(1)
         var refused = false
         var refusedWhy = "stopped"
@@ -565,8 +575,12 @@ class LlmEngine(
                 if (p == Purpose.LOW) { q.addLast(job); while (q.size > LOW_MAX) replaced.add(q.removeFirst()) }
                 else { q.firstOrNull { it.table == job.table }?.let { q.remove(it); replaced.add(it) }; if (job.table) q.addFirst(job) else q.addLast(job) }
                 val r = runningPurpose
+                job.blocker = if (!running) BLOCKER_IDLE else if (r < 0) BLOCKER_CONTROL else r * 2 + (if (runningTable) 1 else 0)
                 if (running && r >= 0) {
                     if (r == p && (p == Purpose.PREDICT || p == Purpose.SHADOW || (job.table && runningTable))) backend.cancelSafely()
+                    // the decision of the word being typed never waits for the next word's key-target table (a speculation at the touch-down of Space, or the table at a word start): the table
+                    // job stops and is put back at the head of its queue, so it runs right after the decision and is answered then
+                    else if (p == Purpose.DECISION && r == Purpose.CONTEXT && runningTable && decisionPreemptsTable) { preempting = true; backend.cancelSafely() }
                     else if (p < r && r >= Purpose.PREDICT && (p != Purpose.CONTEXT || r == Purpose.LOW || job.table)) {
                         if (r == Purpose.SHADOW) preempting = true   // put back; a prediction or a LOW job ends as superseded
                         backend.cancelSafely()
@@ -681,6 +695,7 @@ class LlmEngine(
         val t0 = System.nanoTime()
         val cpuL = cpuListener
         val cpu0 = if (cpuL != null) ThreadCpu.modelNanos(threadName) else 0L
+        if (job.purpose == Purpose.DECISION && job.queuedNs != 0L) emit("llm_decision_wait_" + blockerName(job.blocker), (System.nanoTime() - job.queuedNs) / 1e6f)
         jobFailure = ""
         accountPurpose = job.purpose
         val ok = try { job.run() } catch (t: Throwable) { lastError = "native error"; jobFailure = "exception"; false }
@@ -702,7 +717,7 @@ class LlmEngine(
             if (yielded) {
                 yielded = false; preempting = false
                 val q = waiting[job.purpose]
-                if (q.isEmpty()) { q.addFirst(job); putBack = true } else lost = true
+                if (q.isEmpty() || (job.table && q.none { it.table })) { q.addFirst(job); putBack = true } else lost = true
             }
         }
         if (putBack || lost) emit("llm_preempted_" + Purpose.NAMES[job.purpose], ms.toFloat())
@@ -830,6 +845,9 @@ class LlmEngine(
         loaded = false
         if (state == State.Ready) state = State.Unloaded
     }
+
+    /** the name of a decision's blocker in the timing log: idle (nothing ran), control (a load, an unload, a model task), or the purpose of the running job ("table": a key-target table) */
+    private fun blockerName(b: Int): String = when (b) { BLOCKER_IDLE -> "idle"; BLOCKER_CONTROL -> "control"; Purpose.CONTEXT * 2 + 1 -> "table"; else -> Purpose.NAMES.getOrElse(b / 2) { "other" } }
 
     private fun emit(kind: String, ms: Float) {
         try { eventListener?.onEngineEvent(kind, ms) } catch (_: Throwable) {}

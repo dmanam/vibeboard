@@ -230,6 +230,9 @@ class Tap(
     /** the touch was printed on a function key and the option "Key targets over function keys" gave it to this key (the shadows of the other rules leave it out: they have no such rule) */
     var fromFunction = false
     var staticCode = NO_CODE
+    /** "Trust taps more in acronyms" ([dev.vibeboard.typing.AcroWord]): the touch's first decision in an acronym-like word, packed ([dev.vibeboard.engine.KeyPriors.noteAcro]): bits 0-1 the kind, 4 the reduced context weight decided, 8 the other rule would have decided another key ([acroAlt]); 0: ordinary word; memory only, counted, and one number in the sampled row */
+    var acroInfo = 0
+    var acroAlt = NO_CODE
 
     /** the key prior snapshot (dev.vibeboard.engine.KeyPriors.Snapshot) the touch's first decision used, null if none: memory only, for the model-mixed key-target shadow */
     var priorSnap: Any? = null

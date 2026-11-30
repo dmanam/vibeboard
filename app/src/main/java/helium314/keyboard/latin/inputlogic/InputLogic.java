@@ -496,6 +496,11 @@ public final class InputLogic {
     // vibeboard: the composing state changed; the key prior for the next tap is computed for it off the main thread (vb_key_priors, see
     // dev.vibeboard.engine.KeyPriors). The previous words come from the text before the cursor as the suggestions read them.
     private void vbKeyPrior(final int cause) {
+        // vibeboard: "Trust taps more in acronyms": the word typed so far with its case and the shift state it started in (a word typed by the keyboard itself: no re-opened or batch word)
+        try {
+            dev.vibeboard.typing.AcroWord.update(mWordComposer.isComposingWord() && !mWordComposer.isBatchMode() && !mWordComposer.isResumed()
+                    && !mWordComposer.isCursorFrontOrMiddleOfComposingWord() ? mWordComposer.getTypedWord() : "", mWordComposer.getCapitalizedMode());
+        } catch (final Throwable ignored) { }
         dev.vibeboard.engine.KeyPriors.noteCause(cause); // what produced the state (counters prior.ws.cause.*)
         final boolean prior = dev.vibeboard.engine.KeyPriors.computeWanted(); // vibeboard: also for the key-target view (KeyViz)
         final boolean repair = dev.vibeboard.shadow.SpaceRepair.active();

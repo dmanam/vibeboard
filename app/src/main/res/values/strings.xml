@@ -1397,6 +1397,8 @@ New dictionary:
     <string name="vb_self_popup_summary">Every letter key\'s long-press menu also holds the key\'s own letter (a capital while Shift is on), right beside the first entry, on the side toward the middle of the keyboard (left of it at the right edge). What a long press without sliding types does not change. A key whose menu is a single symbol now shows a menu of two entries, and a key without a menu gets a menu of its own letter, so these symbols come a little slower: they type when the finger lifts, not at once. Useful with "Long-press symbols use" set to the learned or printed keys: a covered key is then typed by a long press at its place and a short slide to its letter (typed like a tap of the key, but not counted in the touch statistics).</string>
     <string name="vb_key_priors_model_title">Key targets use the language model (experimental)</string>
     <string name="vb_key_priors_model_summary">With context-aware key targets on: also weigh what the imported language model expects next, read from the next-word prediction it makes after each space (no extra work per key). Words it has not answered for in time use the built-in table as before. On by default; while off, the data collection only counts what it would have changed</string>
+    <string name="vb_acronym_trust_title">Trust taps more in acronyms</string>
+    <string name="vb_acronym_trust_summary">On: in a word typed as an acronym or initialism (two capitals typed with Shift, Caps Lock, or the start of a word you always type in capitals) the keys follow where you tap with little help from the predicted next letters, and the word suggestion and autocorrection leave such a word alone unless it becomes a learned all-capitals word. Off: acronyms are treated like any other word.</string>
     <string name="vb_show_key_targets_model_title">Key-target view: compare with the language model (debug)</string>
     <string name="vb_show_key_targets_model_summary">With the key-target view on: the thin dashed lines show the borders of the key-target rule that uses the language model against the one in effect, whenever the word being typed has the model\'s prediction</string>
     <string name="vb_shapes_header">Key shapes</string>
@@ -1646,4 +1648,31 @@ New dictionary:
     <string name="vb_learned_kind_history">Typing history</string>
     <string name="vb_learned_detail_last_used">Last used: %1$s</string>
     <string name="vb_intent_bad_dict">This file could not be opened as a dictionary.</string>
+
+    <!-- vibeboard: share anonymous statistics with the developer (dev.vibeboard.collect.ShareExport, ui/ShareScreen) -->
+    <string name="vb_share_title">Share anonymous statistics with the developer</string>
+    <string name="vb_share_row">Share statistics with the developer</string>
+    <string name="vb_share_summary">Look at a numbers-only file and send it yourself, if you want. Nothing is sent from here</string>
+    <string name="vb_share_intro">This makes a small file of numbers about how you tap on the keys and how often the keyboard\'s corrections act, so that its defaults can be tuned for people other than the developer. Nothing is sent from this screen: you look at the exact file first, and only if you tap Share does Android ask which app to send it with (mail, messages, a cloud folder). If you do nothing, nothing leaves your phone, and the keyboard never sends anything by itself.</string>
+    <string name="vb_share_contains_title">What is in the file</string>
+    <string name="vb_share_contains">Counts and sums only: where your taps land on each key, which keys are confused, how long the keyboard\'s steps take, how often each correction acted, and which switches and choices are set in the settings (never a text you entered there). Also the Android version, a rough screen size class (small, phone or tablet), the week, the app version and a random identifier.</string>
+    <string name="vb_share_never_title">What is never in it</string>
+    <string name="vb_share_never">No words and no text of any kind: not what you typed, not what the keyboard learned, no fragments and no hashes of text, no app names, no clipboard, no contacts. Not the phone\'s maker or model, not the screen\'s pixel size, and no time finer than a week.</string>
+    <string name="vb_share_id_title">Random identifier</string>
+    <string name="vb_share_id_text">%1$s. It is the same in every file you share, so the developer can tell that two files come from one phone, and from nothing else. Make a new one whenever you want the files to be unlinked.</string>
+    <string name="vb_share_preparing">Preparing the file…</string>
+    <string name="vb_share_unavailable">The file could not be made (no data collected yet, or collection is off).</string>
+    <string name="vb_share_failed_check">The file was not shown or shared because it did not pass the check against the allowlist. Nothing was written.</string>
+    <string name="vb_share_summary_line">The file is %1$d KB. It passed the check against the allowlist. %2$d items of the normal export were left out because they are not on the list.</string>
+    <string name="vb_share_left_out">Left out, for example: the sampled taps, the word logs, the phone\'s maker and model, pixel sizes, text settings, the battery block and the counters that are not on the list.</string>
+    <string name="vb_share_view">View the file</string>
+    <string name="vb_share_hide">Hide the file</string>
+    <string name="vb_share_view_title">The exact file that Share hands over</string>
+    <string name="vb_share_refresh">Prepare it again</string>
+    <string name="vb_share_new_id">New identifier</string>
+    <string name="vb_share_send">Share…</string>
+    <string name="vb_share_chooser">Send the statistics file with</string>
+    <string name="vb_share_subject">Vibeboard anonymous statistics</string>
+    <string name="vb_share_no_app">No app could be opened to share the file.</string>
+    <string name="vb_share_new_id_done">New identifier made</string>
 </resources>

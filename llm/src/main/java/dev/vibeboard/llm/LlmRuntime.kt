@@ -267,6 +267,9 @@ object LlmRuntime {
     fun onLowMemory() { for (i in instances) i?.engine?.onTrimMemory() }
 
     /** The service is being destroyed: unloads the models and stops the workers; the next [get] creates new engines. */
+    /** [shutdown] without waiting for the workers: for the main thread (LatinIME.onDestroy), where a join of up to a second per engine risked an ANR */
+    fun shutdownNoWait() = shutdown(0)
+
     fun shutdown(waitMs: Long = 1000) {
         val gone = synchronized(this) { instances.toList().also { instances.fill(null) } }
         for (i in gone) i?.engine?.shutdown(waitMs)

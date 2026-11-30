@@ -645,7 +645,7 @@ object LlmGlue {
     @JvmStatic fun shutdown() {
         try {
             core.reset()
-            LlmRuntime.shutdown()
+            LlmRuntime.shutdownNoWait()   // never a join on the main thread
         } catch (_: Throwable) {}
     }
 }

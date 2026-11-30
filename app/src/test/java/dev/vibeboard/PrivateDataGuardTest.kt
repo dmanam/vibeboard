@@ -34,7 +34,7 @@ class PrivateDataGuardTest {
 
     private fun files(): List<File> {
         val tops = listOf("app/src", "engine/src", "engine-eval/src", "llm/src", "docs", "tools").map { File(root, it) } +
-            listOf("README.md", "PRIVACY.md", "NOTICE", "CONTRIBUTING.md", "AI_USAGE.md").map { File(root, it) }
+            listOf("README.md", "PRIVACY.md", "NOTICE", "CONTRIBUTING.md", "CHANGELOG.md", "SECURITY.md", "AI_USAGE.md").map { File(root, it) }
         return tops.filter { it.exists() }.flatMap { t ->
             t.walkTopDown().onEnter { it.name !in skipDirs }.filter { it.isFile && (it.extension in scanned || it.name == "NOTICE") }.toList()
         }.filter { it.name != "PrivateDataGuardTest.kt" }

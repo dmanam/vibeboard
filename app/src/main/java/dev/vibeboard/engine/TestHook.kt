@@ -31,6 +31,9 @@ object TestHook {
     const val TAG = "VbTestHook"
     const val OFFSETS_FILE = "vb_test_offsets.txt"
     const val HAPTICS_REQUEST = "vb_test_haptics.txt"
+    /** the file that starts the stores log (one line per 500 ms with the in-memory sizes of the learned stores) and, with a number in it, the stall in ms inside every save */
+    const val STORES_REQUEST = "vb_test_stores.txt"
+    const val SAVE_STALL = "vb_test_savedelay.txt"
     const val SHAPES_REQUEST = "vb_test_shapes.txt"
     const val CHECK_MS = 500L
     /** [PriorTouch]: the touch was not in play for a prior at all (setting off, popup or another kind of keyboard) */
@@ -43,7 +46,7 @@ object TestHook {
     @JvmStatic fun apply(p: SharedPreferences, filesDir: File?) {
         dir = filesDir
         set(p.getBoolean(PREF, DEFAULT))
-        if (on) hapticsOnRequest()
+        if (on) { hapticsOnRequest(); storesOnRequest() }
     }
 
     /**
@@ -60,6 +63,39 @@ object TestHook {
             for ((i, l) in lines.withIndex()) android.util.Log.d(TAG, "haptics $i $l")
             android.util.Log.d(TAG, "haptics done lines=${lines.size} sha=${dev.vibeboard.feedback.HapticPlanner.tableSha()}")
         } catch (_: Throwable) { android.util.Log.d(TAG, "haptics failed") }
+    }
+
+
+    @Volatile private var storesLoop: Thread? = null
+    @Volatile private var stallMs = 0L
+
+    /**
+     * With the hook on and the file [STORES_REQUEST] in the files directory (for the save-and-kill test of the acceptance tool): one log line every 500 ms,
+     * `stores t=UPTIME chars=N ctotal=N learner=N pw=N pp=N`, the in-memory sizes of the touch statistics (typed characters, all counters), the learner (taps and word
+     * events) and the personal store (words, pairs). After a restart the first lines show what the files held. Numbers only. A number in [SAVE_STALL] makes every save wait
+     * that many ms after the temporary file is half written and again before the rename (the window a kill can hit).
+     */
+    private fun storesOnRequest() {
+        val d = dir ?: return
+        try {
+            stallMs = File(d, SAVE_STALL).takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull() ?: 0L
+            if (!File(d, STORES_REQUEST).isFile || storesLoop?.isAlive == true) return
+            storesLoop = Thread({
+                while (on) {
+                    try {
+                        android.util.Log.d(TAG, "stores t=${SystemClock.uptimeMillis()} ${VbCollect.testCounts()} learner=${dev.vibeboard.collect.VbLearner.testMetric()} " +
+                            dev.vibeboard.personal.VbPersonal.counts().let { "pw=${it.words} pp=${it.pairs}" })
+                    } catch (_: Throwable) {}
+                    try { Thread.sleep(500) } catch (_: InterruptedException) { return@Thread }
+                }
+            }, "vb-test-stores").also { it.isDaemon = true; it.start() }
+        } catch (_: Throwable) {}
+    }
+
+    /** the phases of a save (hook on): logged, and stalled when [SAVE_STALL] says so (only the half-written and the complete temporary file) */
+    private fun logPhase(name: String, phase: String) {
+        android.util.Log.d(TAG, "savephase store=$name phase=$phase t=${SystemClock.uptimeMillis()}")
+        if (stallMs > 0 && phase != "tmp_open") try { Thread.sleep(stallMs) } catch (_: InterruptedException) {}
     }
 
     /**
@@ -89,6 +125,7 @@ object TestHook {
     @JvmStatic fun set(v: Boolean) {
         on = v
         dev.vibeboard.collect.SecureStore.onSaveCall = if (v) ::logSave else null
+        dev.vibeboard.collect.SecureStore.onSavePhase = if (v) ::logPhase else null
         if (!v) synchronized(this) { rows = null; table = null; stamp = -1L }
     }
 

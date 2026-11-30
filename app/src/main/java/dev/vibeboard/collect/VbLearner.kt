@@ -57,6 +57,8 @@ class LearnerModel : StorePayload {
     override fun changeCount() = changes
     @Synchronized override fun clear() { words.clear(); for (b in blocks()) b.third.clear(); publish(); changes++ }
     @Synchronized fun touched() { changes++ }
+    /** the test hook's stores log: taps and word events learned (numbers only) */
+    @Synchronized fun testMetric(): Long = blocks().sumOf { it.third.taps } + words.values.sumOf { it.events }
 
     /**
      * The learner of the model [key] (its file's identity, see [VbLearner.keyOf]) with defaults [w0], gathered under the decision rule version [rule] (made if
@@ -223,6 +225,7 @@ object VbLearner {
     /** the setting (set by Suggest before every decision, like the decoder's switches) */
     @Volatile @JvmField var live = false
     @Volatile private var loaded = false
+    @JvmStatic fun testMetric(): Long = model.testMetric()
 
     private class Rt(val app: Context) {
         private var storeObj: SecureStore? = null

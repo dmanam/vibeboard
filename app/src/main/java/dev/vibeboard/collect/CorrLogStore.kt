@@ -75,7 +75,7 @@ class CorrLogStore(
     /** Writes the counters if they changed. */
     @Synchronized fun flushCounts() {
         if (!countsDirty) return
-        try { file.parentFile?.mkdirs(); countFile.writeText("$untouched\n"); countsDirty = false } catch (_: Exception) {}
+        try { file.parentFile?.mkdirs(); AtomicFiles.writeText(countFile, "$untouched\n"); countsDirty = false } catch (_: Exception) {}
     }
 
     class Read(val entries: List<String>, val unreadable: Int, val untouched: Long, val problem: Problem)

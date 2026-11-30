@@ -644,6 +644,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDestroy() {
+        final long vbT0 = android.os.SystemClock.uptimeMillis(); // vibeboard: how long the main thread spends here (the test hook logs it)
         dev.vibeboard.collect.SaveHub.flushAll("destroy"); // vibeboard
         dev.vibeboard.engine.KeyViz.release(); // vibeboard
         try { unregisterReceiver(mVbShutdownReceiver); } catch (RuntimeException ignored) { }
@@ -656,6 +657,7 @@ public class LatinIME extends InputMethodService implements
         super.onDestroy();
         mHandler.removeCallbacksAndMessages(null);
         deallocateMemory();
+        if (dev.vibeboard.engine.TestHook.on) android.util.Log.d(dev.vibeboard.engine.TestHook.TAG, "destroy ms=" + (android.os.SystemClock.uptimeMillis() - vbT0)); // vibeboard
     }
 
     private boolean isImeSuppressedByHardwareKeyboard() {

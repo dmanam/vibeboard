@@ -180,6 +180,7 @@ open class SettingsActivity : ComponentActivity(), SharedPreferences.OnSharedPre
     }
 
     override fun onStop() {
+        dev.vibeboard.collect.SaveHub.flushAll("settings") // vibeboard: a swipe from recents kills the process without a call: what changed is written now (posts to the store threads, no wait)
         prefs.unregisterOnSharedPreferenceChangeListener(this)
         super.onStop()
     }

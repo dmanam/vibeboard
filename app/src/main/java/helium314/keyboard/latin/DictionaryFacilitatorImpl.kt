@@ -433,6 +433,8 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
             }
 
             UserHistoryDictionary.addToDictionary(userHistoryDictionary, ngramContext, wordToUse, isValid, timeStampInSeconds)
+            // vibeboard: the history dictionary was written only when a field ended; now also by the one writer ([dev.vibeboard.collect.SaveHub]): the dictionary's own thread does it
+            dev.vibeboard.collect.SaveHub.dirty("history." + dictionaryGroup.locale.toLanguageTag()) { userHistoryDictionary.onFinishInput() }
         }
         // we use the original word, because that's the one that is "unlearned" when the user corrects the word
         if (!restored) synchronized(wordsWaitingForHistory) { wordsWaitingForHistory[word] = addJob }
@@ -875,7 +877,7 @@ private class DictionaryGroup(
             synchronized(this) {
                 try {
                     if (blacklistFile.isDirectory) blacklistFile.delete()
-                    blacklistFile.appendText("$word\n")
+                    dev.vibeboard.collect.AtomicFiles.appendLine(blacklistFile, word) // vibeboard: atomic (a kill in the middle of an append left half a word)
                 } catch (e: IOException) {
                     Log.e(TAG, "Exception while trying to add word \"$word\" to blacklist ${blacklistFile.name}", e)
                 }
@@ -889,7 +891,7 @@ private class DictionaryGroup(
             synchronized(this) {
                 try {
                     val newLines = blacklistFile.readLines().filterNot { it == word }
-                    blacklistFile.writeText(newLines.joinToString("\n"))
+                    dev.vibeboard.collect.AtomicFiles.writeText(blacklistFile, newLines.joinToString("\n"))
                 } catch (e: IOException) {
                     Log.e(TAG, "Exception while trying to remove word \"$word\" to blacklist ${blacklistFile.name}", e)
                 }

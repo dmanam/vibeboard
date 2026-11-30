@@ -203,7 +203,14 @@ class SecureStore(
             val header = header(wanted)
             val blob = header + cipher.encrypt(plain, header, wanted)
             file.parentFile?.mkdirs()
-            FileOutputStream(tmp).use { it.write(blob); it.fd.sync() }
+            val phase = onSavePhase
+            FileOutputStream(tmp).use { o ->
+                phase?.invoke(file.name, "tmp_open")
+                val h = blob.size / 2
+                o.write(blob, 0, h); phase?.invoke(file.name, "tmp_half")
+                o.write(blob, h, blob.size - h); o.fd.sync()
+            }
+            phase?.invoke(file.name, "tmp_full")
             if (!tmp.renameTo(file)) { tmp.delete(); throw IOException("could not replace the file") } // rename replaces atomically on Android's file systems
             savedChanges = changes; lastSaveMs = now(); lastSavedWallMs = wallNow(); fileBytes = blob.size.toLong()
             keyKind = wanted; lastError = null
@@ -255,6 +262,8 @@ class SecureStore(
         const val RETRY_UNREADABLE_MS = 600_000L
         /** the test hook's observer of every save call: (file name, force, minimum interval, a file was written); null: off */
         @Volatile @JvmField var onSaveCall: ((String, Boolean, Long, Boolean) -> Unit)? = null
+        /** the test hook's observer of the phases of a save (file name, "tmp_open" / "tmp_half" / "tmp_full" before the rename); it may stall to widen the window; null: off */
+        @Volatile @JvmField var onSavePhase: ((String, String) -> Unit)? = null
         val HEADER_V1 = byteArrayOf('V'.code.toByte(), 'B'.code.toByte(), 'C'.code.toByte(), 1)
         val HEADER_V2 = byteArrayOf('V'.code.toByte(), 'B'.code.toByte(), 'C'.code.toByte(), 2)
         fun header(kind: KeyKind): ByteArray = HEADER_V2 + kind.ordinal.toByte()

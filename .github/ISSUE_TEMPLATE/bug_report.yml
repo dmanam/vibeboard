@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in Vibeboard does not work as it should
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. Vibeboard is a personal project maintained by one person with AI assistance, so replies can take time.
+        **Please do not paste or attach anything you typed**: no screenshots of your messages, no logs of your text, and no data export
+        (see the last field). An export contains no typed text, but it describes how you type and names your phone model.
+  - type: input
+    id: build
+    attributes:
+      label: Vibeboard version
+      description: Settings > About shows it, for example 0.3.1-rc7.
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone
+      description: Maker and model, for example "Samsung Galaxy A54".
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version
+      description: For example "Android 14".
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: In which app or kind of field (a web address field, a password field, a chat app)? Describe the behavior; use made-up example words, not your own text.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce it
+      description: Numbered steps, starting from a field that is empty. Say whether it happens every time.
+    validations:
+      required: true
+  - type: textarea
+    id: inspector
+    attributes:
+      label: Decision inspector or export (optional)
+      description: |
+        For a wrong word or a wrong key, the decision inspector can show why the keyboard chose it: switch on Settings > Developer >
+        Decision inspector, then tap its button at the right end of the suggestion strip. The panel shows the word you typed, so do not
+        screenshot your own messages. Open a notes app or any empty field, type a made-up sentence that shows the problem, and
+        screenshot only that panel. Or copy the numbers of one row by hand and write them here.
+        An export (Settings > Your data and privacy > Export logs) has no typed text, but it names your phone model and describes your
+        typing: do not attach it here. Write "I have an export" and the maintainer will tell you how to share it privately.
+    validations:
+      required: false

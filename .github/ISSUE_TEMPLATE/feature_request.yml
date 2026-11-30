@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest an idea or an option
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Vibeboard is a personal project maintained by one person with AI assistance. Ideas are welcome, but many will not be taken up.
+        Please do not include anything you typed.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Vibeboard to do?
+      description: A new option, a different default, a different layout. Say whether it should be on or off by default.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives (optional)
+      description: Other keyboards that do this, or settings you already tried.

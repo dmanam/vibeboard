@@ -151,7 +151,7 @@ object HitGuard {
 
     /** what [PriorTouch.detect] decides for the first decision of a touch with snapshot [s] */
     @JvmStatic fun priorQuiet(s: KeyPriors.Snapshot, keyboard: helium314.keyboard.keyboard.Keyboard, x: Int, y: Int, decided: helium314.keyboard.keyboard.Key, stock: helium314.keyboard.keyboard.Key, why: IntArray?): helium314.keyboard.keyboard.Key =
-        try { KeyPriors.decide(s, keyboard, x, y, decided, stock, why) } catch (_: Throwable) { if (why != null) { why[0] = -1; why[1] = -1 }; decided }
+        try { KeyPriors.decide(s, keyboard, x, y, decided, stock, why, KeyPriors.acroNow(keyboard)) } catch (_: Throwable) { if (why != null) { why[0] = -1; why[1] = -1 }; decided }
 
     /** what [PriorTouch.detect] decides for the first decision of a touch with no prior in play, through the decision function without context [f] */
     @JvmStatic fun zeroQuiet(f: dev.vibeboard.engine.decode.TapField, keyboard: helium314.keyboard.keyboard.Keyboard, x: Int, y: Int, decided: helium314.keyboard.keyboard.Key, stock: helium314.keyboard.keyboard.Key, why: IntArray?): helium314.keyboard.keyboard.Key =

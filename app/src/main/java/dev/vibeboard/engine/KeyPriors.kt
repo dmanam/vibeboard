@@ -187,16 +187,16 @@ object KeyPriors {
     val FIELD_BALANCED_TAIL = TapFieldParams.balanced(GAMMA_TAIL_BALANCED).withTail(true)
     /**
      * The default context weight of the plain touch term (the single Gaussian; the term in effect by default since 0.3.1-rc7), per mode, and the center the learner of that
-     * term's weight shrinks toward (dev.vibeboard.collect.VbLearner). Chosen on public typists as the tail's (How We Type, Jiang et al., CHI 2020: per-typist touch models of
-     * 40 training typists, public text, 20 other typists held out): the weight with the fewest wrong letter keys with the plain term is 0.75 in Protected, 1.0 in Balanced
-     * (cap 6) and 1.25 in Free, and on the held-out typists these starts have 0.60, 5.3 and 7.7 fewer wrong keys per 1,000 letter taps than the earlier common start of 0.5. Free
-     * starts at 0.75: with 0.9 and above the labels do not stay put without a context in the unit suite (KeyTargetModesTest, bound 3 px: the comma moves 3.06 px at 0.9,
-     * 3.2 px at 1.0, the period 3.2 px at 1.1, the comma 4.7 px at 1.25); 0.75 keeps a margin, as Protected's start
-     * ([GAMMA]; docs/engine-decoder.md "The constants against public typists"). Checked at rest with the shipped defaults by AtRestGuardTest (docs section 127).
+     * term's weight shrinks toward (dev.vibeboard.collect.VbLearner). The public fit (How We Type, Jiang et al., CHI 2020: per-typist touch models of 40 training typists, public
+     * text, 20 other typists held out; docs/engine-decoder.md "The constants against public typists") is 0.75 in Protected, 1.0 in Balanced (cap 6) and 1.25 in Free, with
+     * 0.60, 5.3 and 7.7 fewer wrong letter keys per 1,000 than the earlier common start of 0.5 ([GAMMA]). Balanced and Free start lower, at the largest value with which a fresh
+     * install still gives every point of the empty-field test its printed key (the center and 0.3 key left, right, up and down of every digit and of q, z, x): from 0.6 the right
+     * edge of q goes to w (a likely first letter), from 0.7 also the right edge of x to c; 0.55 keeps them (docs section 127). Protected keeps the fit. Checked at rest with the
+     * shipped defaults by AtRestGuardTest.
      */
     const val GAMMA_PLAIN_PROTECTED = 0.75
-    const val GAMMA_PLAIN_BALANCED = 1.0
-    const val GAMMA_PLAIN_FREE = 0.75
+    const val GAMMA_PLAIN_BALANCED = 0.55
+    const val GAMMA_PLAIN_FREE = 0.55
     /** the default context weight of mode [m] with or without the tail */
     @JvmStatic fun defaultGamma(m: TapMode, tail: Boolean): Double = if (!tail) when (m) {
         TapMode.FREE -> GAMMA_PLAIN_FREE; TapMode.BALANCED -> GAMMA_PLAIN_BALANCED; else -> GAMMA_PLAIN_PROTECTED
@@ -1237,6 +1237,14 @@ object KeyPriors {
      * function keeps the key the static rule would give.
      */
     fun decide(s: Snapshot, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key, why: IntArray?): Key = decide(s, keyboard, x, y, static, stock, why, false)
+
+    /**
+     * Whether a touch that went down now would be decided with the reduced context weight: "Trust taps more in acronyms" is on and the word typed so far is acronym-like at
+     * [keyboard]'s shift state. The test [PriorTouch.begin] makes when the finger goes down ([AcroWord.kindAt]); the key-target view, the shapes and the moving labels draw with it, so that
+     * the picture is the decision inside an acronym too, from the moment the word becomes acronym-like (the second Shift capital, Caps Lock, a learned all-capitals prefix) to the moment it stops.
+     */
+    @JvmStatic fun acroNow(keyboard: Keyboard?): Boolean =
+        keyboard != null && try { applicable(keyboard) && dev.vibeboard.typing.AcroWord.trust && dev.vibeboard.typing.AcroWord.kindAt(keyboard) != dev.vibeboard.engine.decode.AcronymLike.Kind.NONE } catch (_: Throwable) { false }
 
     /** [decide] in a word that is acronym-like ([acro]: the field with the context weight times [dev.vibeboard.engine.decode.AcronymLike.CONTEXT_FACTOR]); the old rule has no such weight */
     fun decide(s: Snapshot, keyboard: Keyboard, x: Int, y: Int, static: Key, stock: Key, why: IntArray?, acro: Boolean): Key {

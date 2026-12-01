@@ -23,6 +23,7 @@ release candidates built from `main` (`0.3.1-rc8`) are not published as releases
 - **Trust taps more in acronyms** (Settings > Typing accuracy, on by default). In a word that looks like an acronym or initialism (Caps Lock on,
   two or more capitals typed with Shift, or the start of an acronym you have typed before) the keyboard leans less on its guess of the next
   letter and the word correction leaves the word alone, so "the LLM and the GPU" stays as typed.
+  The key-shape picture and the moving labels follow it: they are drawn with the same reduced weight from the moment the word becomes acronym-like until it stops.
 - **Setup asks how the keys should adapt** (Balanced, the default, or Free), with a picture of each, after the language model step and before the switch to the keyboard. Skipping the step keeps Balanced; the choice can be changed later in Settings > Typing accuracy > Key targets.
 - The language model's answer for the word you are typing comes before the model's key table for the next word.
 - More tests before a release: the keyboard at rest with the shipped settings and every combination of changed defaults are checked, so that

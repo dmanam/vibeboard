@@ -203,10 +203,10 @@ class DefaultsInteractionTest {
             Recorded("KeyPriors.GAMMA_TAIL_BALANCED", { KeyPriors.GAMMA_TAIL_BALANCED }, 1.0, 0.5) { s, v -> s.copy(gammaTailB = v as Double) },
             Recorded("KeyPriors.GAMMA_TAIL_FREE", { KeyPriors.GAMMA_TAIL_FREE }, 1.0, 0.5) { s, v -> s.copy(gammaTailF = v as Double) },
             Recorded("TapFieldParams.BALANCED_CAP", { TapFieldParams.BALANCED_CAP }, 6.0, 5.0) { s, v -> s.copy(cap = v as Double) },
-            // the plain touch term's starts went from the common 0.5 to 0.75 / 1.0 / 0.75 in 0.3.2 (the public fit of the re-tune; docs section 126)
+            // the plain touch term's starts went from the common 0.5 to 0.75 / 0.55 / 0.55 in 0.3.2 (the public fit of the re-tune; docs section 126)
             Recorded("KeyPriors.GAMMA_PLAIN_PROTECTED", { KeyPriors.GAMMA_PLAIN_PROTECTED }, 0.75, 0.5) { s, v -> s.copy(gammaPlainP = v as Double) },
-            Recorded("KeyPriors.GAMMA_PLAIN_BALANCED", { KeyPriors.GAMMA_PLAIN_BALANCED }, 1.0, 0.5) { s, v -> s.copy(gammaPlainB = v as Double) },
-            Recorded("KeyPriors.GAMMA_PLAIN_FREE", { KeyPriors.GAMMA_PLAIN_FREE }, 0.75, 0.5) { s, v -> s.copy(gammaPlainF = v as Double) },
+            Recorded("KeyPriors.GAMMA_PLAIN_BALANCED", { KeyPriors.GAMMA_PLAIN_BALANCED }, 0.55, 0.5) { s, v -> s.copy(gammaPlainB = v as Double) },
+            Recorded("KeyPriors.GAMMA_PLAIN_FREE", { KeyPriors.GAMMA_PLAIN_FREE }, 0.55, 0.5) { s, v -> s.copy(gammaPlainF = v as Double) },
             Recorded("TapFieldParams.BALANCED_CORE", { TapFieldParams.BALANCED_CORE }, 0.4, 0.4) { s, v -> s.copy(core = v as Double) },
             Recorded("TapFieldParams.BALANCED_TAPER_END", { TapFieldParams.BALANCED_TAPER_END }, 0.6, 0.6) { s, v -> s.copy(taperEnd = v as Double) },
             Recorded("TapFieldParams.FREE_SOFT_REACH", { TapFieldParams.FREE_SOFT_REACH }, 0.25, 0.25) { s, v -> s.copy(softReach = v as Double) },

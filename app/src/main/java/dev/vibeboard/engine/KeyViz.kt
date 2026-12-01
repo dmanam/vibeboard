@@ -649,10 +649,11 @@ object KeyViz {
 
     /** what the last picture was made from (render thread): an identical request draws nothing new */
     private class Made(val keyboard: Keyboard, val hit: KeyHit?, val prior: KeyPriors.Snapshot?, val inEffect: Boolean, val expected: Boolean, val w: Int, val h: Int, val cx: Int, val cy: Int,
-                       val hitId: Any? = null, val compareModel: Boolean = false) {
-        /** the rule the regions were made under (mode, its parameters, the hold state): a picture is reused only under the same rule */
-        val rule: String = ruleKey()
-    }
+                       val hitId: Any? = null, val compareModel: Boolean = false,
+                       /** the rule the regions were made under (mode, its parameters, the hold state, the acronym state): a picture is reused only under the same rule */
+                       val rule: String = ruleKey(keyboard),
+                       /** whether the regions were made with the reduced context weight of an acronym-like word ([KeyPriors.acroNow]) */
+                       val acro: Boolean = KeyPriors.acroNow(keyboard))
 
     /** pictures reused without rendering; pictures kept while a new state's prior was pending (tests) */
     val reused = java.util.concurrent.atomic.AtomicInteger()
@@ -678,10 +679,10 @@ object KeyViz {
 
     /** whether a request [r] with snapshot [snap] would draw exactly the regions of the picture made as [l] */
     /** the decision rule in force: switching Protected and Free, a new context weight or holding the key targets must redraw the shapes even when the prior is the same */
-    internal fun ruleKey(): String = try { val m = KeyPriors.mode; val p = KeyPriors.fieldParams(m); "$m|${p.gamma}|${p.capNats}|${p.core}|${p.digitsByTouch}|${p.restLimits}|${KeyPriors.touchTail}|${KeyPriors.isStatic}|${KeyPriors.enabled}|${KeyBorders.lookId()}" + (if (FnKeys.on) "|fn${System.identityHashCode(FnKeys.rates)}" else "") } catch (_: Throwable) { "" }
+    internal fun ruleKey(keyboard: Keyboard? = null): String = try { val m = KeyPriors.mode; val p = KeyPriors.fieldParams(m); "$m|${p.gamma}|${p.capNats}|${p.core}|${p.digitsByTouch}|${p.restLimits}|${KeyPriors.touchTail}|${KeyPriors.isStatic}|${KeyPriors.enabled}|${KeyBorders.lookId()}" + (if (KeyPriors.acroNow(keyboard)) "|acro" else "") + (if (FnKeys.on) "|fn${System.identityHashCode(FnKeys.rates)}" else "") } catch (_: Throwable) { "" }
 
     private fun sameRegions(l: Made, r: Req, snap: KeyPriors.Snapshot?, hitId: Any?): Boolean {
-        if (l.rule != ruleKey()) return false
+        if (l.rule != ruleKey(r.keyboard)) return false
         if (l.inEffect != r.inEffect || l.expected != r.expected || l.w != r.w || l.h != r.h || l.cx != r.cx || l.cy != r.cy || l.compareModel != compareModel) return false
         if ((l.hit == null) != (r.hit == null) || l.hitId != hitId) return false
         if (l.keyboard !== r.keyboard && fingerprint(l.keyboard) != fingerprint(r.keyboard)) return false
@@ -754,22 +755,28 @@ object KeyViz {
                 }
             }
             if (pending.get() != null) return                       // a newer request follows: skip this picture
+            // the context weight of the regions follows the acronym state (second Shift capital, Caps Lock, a learned all-capitals prefix; the word ends, Caps Lock off): when it flips, the picture is made AT ONCE
+            // from the last prior (the word did not change for a Shift or a Caps Lock; after a key the prior of the new word draws it again when it is published) instead of holding the old picture for the new prior
+            val acroNow = KeyPriors.acroNow(r.keyboard)
+            val lastMade = last
+            val flipped = lastMade != null && lastMade.acro != acroNow
+            if (snap == null && flipped && r.signature != null && lastMade!!.prior?.signature == r.signature) snap = lastMade.prior
             // the prior of a new state is not there yet (Shift, any event that leaves the word as it was): the last picture with a prior stays on
             // screen until it comes (its publication asks for a picture); asked again after HOLD_MS in case none comes, and then drawn without it
             val l0 = last; val lp0 = picture
-            if (snap == null && r.expected && r.signature != null && heldFor != r.state && l0?.prior != null && lp0 != null && lp0.keyboard === l0.keyboard &&
+            if (snap == null && !flipped && r.expected && r.signature != null && heldFor != r.state && l0?.prior != null && lp0 != null && lp0.keyboard === l0.keyboard &&
                 l0.prior.signature == r.signature && lp0.w == r.w && lp0.h == r.h &&
                 (lp0.keyboard === r.keyboard || fingerprint(lp0.keyboard) == fingerprint(r.keyboard))) {
                 android.util.Log.d("VbKeyViz", "waits for a prior: the last picture stays, asked again in $HOLD_MS ms (hold ${KeyPriors.pauseState})")
                 heldFor = r.state
                 held.incrementAndGet()
                 main.postDelayed(requestRunnable, HOLD_MS)
-                if (lp0.keyboard !== r.keyboard) main.post { if (active() && picture === lp0) { picture = lp0.withKeyboard(r.keyboard); last = Made(r.keyboard, l0.hit, l0.prior, l0.inEffect, l0.expected, l0.w, l0.h, l0.cx, l0.cy, l0.hitId, l0.compareModel); r.view.get()?.invalidate() } }
+                if (lp0.keyboard !== r.keyboard) main.post { if (active() && picture === lp0) { picture = lp0.withKeyboard(r.keyboard); last = Made(r.keyboard, l0.hit, l0.prior, l0.inEffect, l0.expected, l0.w, l0.h, l0.cx, l0.cy, l0.hitId, l0.compareModel, l0.rule, l0.acro); r.view.get()?.invalidate() } }
                 return
             }
             val l = last
             if (l != null && l.keyboard === r.keyboard && l.hit === r.hit && l.prior === snap && l.inEffect == r.inEffect && l.expected == r.expected
-                && l.w == r.w && l.h == r.h && l.cx == r.cx && l.cy == r.cy) return
+                && l.w == r.w && l.h == r.h && l.cx == r.cx && l.cy == r.cy && l.acro == acroNow) return
             // the same regions on another keyboard object (Shift, a redraw of the same layout) or a new state with the same prior: the picture stands
             val lp = picture
             val hitId = HitEngine.hitIdentity(r.keyboard)

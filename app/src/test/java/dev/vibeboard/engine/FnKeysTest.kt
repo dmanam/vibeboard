@@ -135,6 +135,12 @@ class FnKeysTest {
                 KeyPriors.takeDownAcro(); d.vbRefresh(); d.detectHitKey(p.first, p.second)
                 assertEquals(6, KeyPriors.takeDownAcro(), "capitals, decided with the reduced weight, not compared")
             }
+            val s = snapshot(peaked('x'.code)); KeyPriors.publishForTest(s)
+            val w = kb.mOccupiedWidth; val h = kb.mOccupiedHeight
+            val ov = KeyViz.labels(kb, 0, 0, HitEngine.keyHitFor(kb), s, w, h)
+            var differ = 0
+            for (y in 0 until h) for (x in 0 until w) { d.vbRefresh(); if (d.detectHitKey(x, y) !== ov.keyAt(x, y)) differ++ }
+            assertEquals(0, differ, "overlay pixels different from the tap decision")
             AcroWord.trust = false
             assertEquals(ordinary, taken(map()), "the setting off: as in any other word")
         } finally { AcroWord.trust = AcroWord.DEFAULT; AcroWord.update("", CapsMode.OFF) }

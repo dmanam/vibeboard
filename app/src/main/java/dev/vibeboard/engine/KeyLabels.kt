@@ -61,6 +61,8 @@ object KeyLabels {
     private val current = HashMap<Int, FloatArray>()
     private var framesLeft = 0
     private var computedState = -1L
+    private var computedAcro = false   // the labels were computed for a word that was acronym-like (the reduced context weight)
+    private var lastSnap: KeyPriors.Snapshot? = null
     private var computedSig: String? = null
     private var computedZero = false
     private var computedMode: dev.vibeboard.engine.decode.TapMode? = null
@@ -87,7 +89,12 @@ object KeyLabels {
         val g = try { VbTouch.geometryFor(keyboard) } catch (_: Throwable) { null } ?: run { liveSet(null, null); return }
         val sig = g.profile.signature
         val st = KeyPriors.currentState()
-        val snap = KeyPriors.snapshotFor(st, sig)
+        var snap = KeyPriors.snapshotFor(st, sig)
+        val acroNow = KeyPriors.acroNow(keyboard)
+        // the weight flipped (second Shift capital, Caps Lock, the word ended) and the prior of the new state is not there yet: move the labels at once from the last prior; the prior's publication asks again
+        var stale = false
+        if (snap == null && acroNow != computedAcro) lastSnap?.let { if (it.signature == sig) { snap = it; stale = true } }
+        snap?.let { if (!stale) lastSnap = it }
         // no prior for this state: one is computing (keep the labels where they are), or none will come: then the same decision function without
         // context (KeyPriors.zeroField), or the printed places if there is none
         val zero = if (snap != null) null else {
@@ -95,9 +102,9 @@ object KeyLabels {
             val tz = android.os.SystemClock.uptimeMillis(); val zf = KeyPriors.zeroFor(keyboard); android.util.Log.d("VbKeyLabels", "zero field in ${android.os.SystemClock.uptimeMillis() - tz} ms on the main thread")
             zf ?: run { liveSet(null, null); return }
         }
-        if (st == computedState && sig == computedSig && (zero != null) == computedZero && KeyPriors.mode == computedMode) return
+        if (st == computedState && sig == computedSig && (zero != null) == computedZero && KeyPriors.mode == computedMode && acroNow == computedAcro) return
         computedMode = KeyPriors.mode
-        computedState = st; computedSig = sig; computedZero = zero != null
+        computedState = if (stale) -1L else st; computedSig = sig; computedZero = zero != null; computedAcro = acroNow
         val gen = generation.incrementAndGet()
         val mode = KeyPriors.mode
         val dx = view.keyDetectorCorrectionX(); val dy = view.keyDetectorCorrectionY()
@@ -105,7 +112,7 @@ object KeyLabels {
             if (generation.get() != gen) return@execute
             val t0 = System.nanoTime()
             val cpu0 = dev.vibeboard.collect.Cpu.begin()
-            val fld = try { zero ?: snap!!.field(mode) } catch (_: Throwable) { null }
+            val fld = try { zero ?: snap!!.field(mode, KeyPriors.touchTail, acroNow) } catch (_: Throwable) { null }
             val res = try { if (fld == null) null else centroids(keyboard, fld, dx, dy) } catch (_: Throwable) { null }
             val cov = try { if (fld == null || zero != null) emptySet() else coveredOf(keyboard, fld, dx, dy) } catch (_: Throwable) { emptySet<Int>() }
             dev.vibeboard.collect.Cpu.end(dev.vibeboard.collect.Cpu.Stage.KEY_LABELS, cpu0)

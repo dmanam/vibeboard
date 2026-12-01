@@ -1675,4 +1675,14 @@ New dictionary:
     <string name="vb_share_subject">Vibeboard anonymous statistics</string>
     <string name="vb_share_no_app">No app could be opened to share the file.</string>
     <string name="vb_share_new_id_done">New identifier made</string>
+    <string name="vb_keys_setup_title">How should the keys adapt to you?</string>
+    <string name="vb_keys_setup_intro">While you type, the keyboard moves the borders between keys toward the letter you are most likely to type next. Choose how far it may go.</string>
+    <string name="vb_keys_setup_balanced">Balanced (default)</string>
+    <string name="vb_keys_setup_balanced_text">Every key keeps its center; only the edges between keys move.</string>
+    <string name="vb_keys_setup_free">Free</string>
+    <string name="vb_keys_setup_free_text">Keys can grow and shrink more, as long as no key covers the middle of another.</string>
+    <string name="vb_keys_setup_balanced_picture">The keys in Balanced mode: every key keeps its center</string>
+    <string name="vb_keys_setup_free_picture">The keys in Free mode: some keys have grown and others have shrunk</string>
+    <string name="vb_keys_setup_later">You can change this later in Settings > Typing accuracy > Key targets.</string>
+    <string name="vb_keys_setup_continue">Continue</string>
 </resources>

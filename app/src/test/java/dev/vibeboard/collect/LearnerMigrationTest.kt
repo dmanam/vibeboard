@@ -151,7 +151,7 @@ class LearnerMigrationTest {
         assertEquals(gf.applied, KeyPriors.fieldParams(TapMode.FREE).gamma, 1e-12)
         // Balanced's block of the cap-5 rule is dropped (its own rule number moved to 1 with the cap 6): Balanced starts again from its default
         assertEquals(resets0 + 1, VbLearner.model.gammaResets); assertEquals(0L, VbLearner.model.gammaBalanced.taps)
-        assertEquals(KeyPriors.GAMMA, KeyPriors.fieldParams(TapMode.BALANCED).gamma, 1e-12)
+        assertEquals(KeyPriors.GAMMA_PLAIN_BALANCED, KeyPriors.fieldParams(TapMode.BALANCED).gamma, 1e-12)
         assertEquals(1, VbLearner.model.wordCount()); assertEquals(wordResets0, VbLearner.model.wordResets)
         val l = VbLearner.model.word(key, w0, create = false)
         assertNotNull(l); assertEquals(wl.events, l.events)

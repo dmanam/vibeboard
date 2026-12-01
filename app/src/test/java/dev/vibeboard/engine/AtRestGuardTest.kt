@@ -30,7 +30,7 @@ class AtRestGuardTest {
     @Test fun theDrawnShapesAreTheDecisionAtRestWithTheShippedDefaults() = check(R.violations("drawn"))
 
     @Test fun theShippedConfigurationKeepsItsMeasuredShape() {
-        // tighter bounds for what a fresh install does (Balanced, the plain touch term since 0.3.1-rc7, its starting weight, printed centers), set under the
+        // tighter bounds for what a fresh install does (Balanced, the plain touch term since 0.3.1-rc7, its starting weight (1.0 since 0.3.2), printed centers), set under the
         // values it measures (ATREST "shipped config"): a change of a default that reshapes the keyboard at rest fails here even when it stays inside the grid's bounds
         val s = R.rows.filter { shipped(it.c) }
         assertTrue(s.isNotEmpty(), "the shipped configuration was not measured")
@@ -102,15 +102,18 @@ class AtRestGuardTest {
         const val MAX_LETTER_DRIFT = 0.22
 
         /**
-         * The shipped configuration alone (Balanced, the plain touch term, starting weight 0.5, printed centers; 0.3.1-rc7 and later), measured: digits keep >= 0.914,
-         * typed keys keep >= 0.696 of their cells and own <= 1.677 cells at a word start, no detached piece, letters decided as another key 0.087 to 0.090. The bounds
-         * sit a little outside (about 0.03 to 0.05 of a cell, a quarter of the drift).
+         * The shipped configuration alone (Balanced, the plain touch term, its starting weight KeyPriors.GAMMA_PLAIN_BALANCED = 1.0 since 0.3.2; printed centers), measured:
+         * digits keep >= 0.914; at a word start the typed keys keep >= 0.269 of their cells ('r' beside a sure 't' after "i want": Balanced's core) and own <= 2.89 cells,
+         * no detached piece, letters decided as another key 0.160 at an empty field and 0.186 after "i want". The bounds sit a little outside (0.03 of a cell, 0.1 cell
+         * of area, 0.02 of drift): a change of a default that reshapes the keyboard at rest fails here. HISTORY: set at weight 0.5 (0.3.1-rc8: own 0.696, area 1.68, drift
+         * 0.090, bounds 0.65 / 1.75 / 0.12); the plain starts of 0.3.2 (the owner's decision, the public fit) tripped it as designed, and the bounds were set again
+         * to the new shape after the grid's properties (digits, function keys, centers, pieces, shares at rest, picture) were seen to hold at every weight.
          */
         const val SHIPPED_MIN_DIGIT = 0.88
-        const val SHIPPED_REST_MIN_OWN = 0.65
-        const val SHIPPED_REST_MAX_AREA = 1.75
+        const val SHIPPED_REST_MIN_OWN = 0.24
+        const val SHIPPED_REST_MAX_AREA = 3.0
         const val SHIPPED_MAX_DETACHED = 0.01
-        const val SHIPPED_MAX_DRIFT = 0.12
+        const val SHIPPED_MAX_DRIFT = 0.21
 
         fun far(c: AtRest.Config) = c.offsets.startsWith("far")
         fun typical(c: AtRest.Config) = c.offsets == "typical"

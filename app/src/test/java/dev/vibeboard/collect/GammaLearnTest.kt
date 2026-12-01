@@ -78,7 +78,7 @@ class GammaLearnTest {
         VbLearner.live = false
     }
 
-    /** with the switch off every key decision is the one of main (gamma 0.5), however far the learner has moved: a large random sample */
+    /** with the switch off every key decision is the one of main (each mode's starting weight), however far the learner has moved: a large random sample */
     @Test fun switchOffDecidesExactlyAsMain() {
         train(TapMode.FREE, 1.8); train(TapMode.PROTECTED, 1.8, seed = 2)
         assertTrue(VbLearner.model.gammaFree.inEffect()!! > 1.0)
@@ -91,7 +91,7 @@ class GammaLearnTest {
             val prior = KeyPrior(DoubleArray(p.size) { p[it] / s }, 0.0, 0)
             for (m in listOf(TapMode.FREE, TapMode.PROTECTED)) {
                 val live = TapField(geo, codes, { null }, 0.22, prior, KeyPriors.fieldParams(m))
-                val main = TapField(geo, codes, { null }, 0.22, prior, TapFieldParams.of(m, 0.5)!!)
+                val main = TapField(geo, codes, { null }, 0.22, prior, KeyPriors.withSwitches(TapFieldParams.of(m, KeyPriors.defaultGamma(m, false))!!, m))
                 repeat(25) {
                     val k = geo.keys[r.nextInt(geo.keys.size)]
                     val x = k.cx + k.w * (r.nextDouble() - 0.5) * 1.6; val y = k.cy + k.h * (r.nextDouble() - 0.5) * 1.6
@@ -111,7 +111,7 @@ class GammaLearnTest {
         train(TapMode.FREE, 1.2); VbLearner.learnGamma = true; assertNotNull(VbLearner.learnedGamma(TapMode.FREE))
         VbLearner.reset()
         assertEquals(0L, VbLearner.model.gammaFree.taps); assertEquals(0L, VbLearner.model.gammaProtected.taps)
-        assertNull(VbLearner.learnedGamma(TapMode.FREE)); assertEquals(0.5, KeyPriors.gammaInEffect(), 0.0)
+        assertNull(VbLearner.learnedGamma(TapMode.FREE)); assertEquals(KeyPriors.defaultGamma(KeyPriors.mode, KeyPriors.touchTail), KeyPriors.gammaInEffect(), 0.0)
     }
 
     @Test fun storedNumbersVersionsAndExport() {
@@ -143,7 +143,7 @@ class GammaLearnTest {
         for ((k, v) in meta) if (!k.endsWith("_fields") && k != "learner_mode" && k != "key_gamma_source") assertTrue(Regex("[-0-9.,]+").matches(v), "$k = $v")
         // the data screen's text names both modes, the default and the source
         val text = dev.vibeboard.collect.ui.learnedGammaText()
-        assertTrue(text.contains("Free: ") && text.contains("Protected: ") && text.contains("Default 0.50") && text.contains("(learned)"), text)
+        assertTrue(text.contains("Free: ") && text.contains("Protected: ") && text.contains("Default " + String.format(java.util.Locale.ROOT, "%.2f", KeyPriors.defaultGammaNow())) && text.contains("(learned)"), text)
         assertFalse(text.contains("NaN"))
     }
 }

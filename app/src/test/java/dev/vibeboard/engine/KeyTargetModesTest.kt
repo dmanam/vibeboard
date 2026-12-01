@@ -109,8 +109,9 @@ class KeyTargetModesTest {
         assertFalse(p.contains(KeyPriors.PREF))                                 // ... and the old key removed
         p.edit { putString(KeyPriors.MODE_PREF, "free") }
         assertEquals(TapMode.FREE, KeyPriors.modeFrom(p))
+        p.edit { putBoolean(KeyPriors.LABELS_FREE_PREF, true); putBoolean(KeyPriors.LABELS_PROTECTED_PREF, false) }   // stated: the defaults are on in both (generation 1); the result depended on what an earlier test left stored
         assertTrue(KeyPriors.labelsFrom(p, TapMode.FREE)); assertFalse(KeyPriors.labelsFrom(p, TapMode.PROTECTED)); assertFalse(KeyPriors.labelsFrom(p, TapMode.OFF))
-        p.edit { remove(KeyPriors.MODE_PREF) }
+        p.edit { remove(KeyPriors.MODE_PREF); remove(KeyPriors.LABELS_FREE_PREF); remove(KeyPriors.LABELS_PROTECTED_PREF) }
     }
 
     /** the exact pixel map of the tap decision (every pixel through the key detector, no sampling), as label indices */

@@ -16,9 +16,9 @@ object LlmSetup {
     /**
      * The steps of the setup wizard, in the order the person goes through them: the welcome screen (stands for "the keyboard is not enabled yet"), enable the keyboard in the
      * system settings, the language model (before the keyboard is switched to, so that nobody takes the switch for the end of the setup and misses it), switch to the
-     * keyboard, done. [number] is what the step indicator shows (1 to 4) and what the wizard keeps across a restart.
+     * the key targets choice ([dev.vibeboard.settings.KeysSetupStep], after the model and before the switch), switch to the keyboard, done. [number] is what the step indicator shows (1 to 5) and what the wizard keeps across a restart.
      */
-    enum class WizardStep(val number: Int) { WELCOME(0), ENABLE(1), MODEL(2), SWITCH(3), DONE(4) }
+    enum class WizardStep(val number: Int) { WELCOME(0), ENABLE(1), MODEL(2), KEYS(3), SWITCH(4), DONE(5) }
 
     /**
      * The model step is done once a model is installed (imported in the step, or before) or the step was left: "Continue" after an import, or "Continue without a model"
@@ -30,9 +30,10 @@ object LlmSetup {
      * The step the wizard shows, from the system state and from [modelStepDone]: not enabled -> enable; enabled and the model step not done -> model (also when the keyboard is
      * already selected: the model step is never skipped); then not selected -> switch; selected -> done.
      */
-    fun wizardStep(enabled: Boolean, selected: Boolean, modelStepDone: Boolean): WizardStep = when {
+    fun wizardStep(enabled: Boolean, selected: Boolean, modelStepDone: Boolean, keysStepDone: Boolean = true): WizardStep = when {
         !enabled -> WizardStep.ENABLE
         !modelStepDone -> WizardStep.MODEL
+        !keysStepDone -> WizardStep.KEYS   // after the model, before the switch
         !selected -> WizardStep.SWITCH
         else -> WizardStep.DONE
     }

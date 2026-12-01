@@ -37,9 +37,9 @@ class CustomGammaTest {
         ContextWeight.load(ctx.prefs()); assertNull(ContextWeight.custom())
         assertTrue(KeyPriors.fieldParams(TapMode.FREE) === KeyPriors.FIELD_FREE)
         assertTrue(KeyPriors.fieldParams(TapMode.PROTECTED) === KeyPriors.FIELD_PROTECTED)
-        // and those are main's parameters (gamma 0.5), so the decisions are main's (engine test ContextGammaDecisionTest compares them on a large sample)
+        // and those are main's parameters (the plain term's starting weight of each mode, KeyPriors.defaultGamma), so the decisions are main's (engine test ContextGammaDecisionTest compares them on a large sample)
         for (m in listOf(TapMode.FREE, TapMode.PROTECTED)) {
-            val a = KeyPriors.fieldParams(m); val b = TapFieldParams.of(m, 0.5)!!
+            val a = KeyPriors.fieldParams(m); val b = TapFieldParams.of(m, KeyPriors.defaultGamma(m, false))!!
             assertEquals(b.gamma, a.gamma, 0.0); assertEquals(b.capNats, a.capNats, 0.0); assertEquals(b.core, a.core, 0.0); assertEquals(b.reach, a.reach, 0.0)
             assertEquals(b.minProb, a.minProb, 0.0); assertEquals(b.spaceFloor, a.spaceFloor, 0.0); assertEquals(b.minSigma, a.minSigma, 0.0)
             assertEquals(b.maxSigma, a.maxSigma, 0.0); assertEquals(b.walls, a.walls); assertEquals(b.maxAxisRatio, a.maxAxisRatio, 0.0)
@@ -63,25 +63,25 @@ class CustomGammaTest {
         assertEquals(1.3, KeyPriors.fieldParams(TapMode.PROTECTED).gamma, 0.0)
         VbLearner.observeTap(dev.vibeboard.engine.learn.GammaTap(0.5, 0.0, -1.0), 2, 1.3, TapMode.FREE); assertEquals(1L, VbLearner.model.gammaFree.taps)   // it keeps learning
         ctx.prefs().edit { putBoolean(ContextWeight.PREF, false) }; ContextWeight.load(ctx.prefs())
-        assertEquals(0.5, KeyPriors.fieldParams(TapMode.FREE).gamma, 0.0)   // one tap is no evidence: the default
+        assertEquals(KeyPriors.GAMMA_PLAIN_FREE, KeyPriors.fieldParams(TapMode.FREE).gamma, 0.0)   // one tap is no evidence: the default
         VbLearner.learnGamma = false
     }
 
     @Test fun rangeValueInEffectAndExport() {
-        // the value shown before anything is stored is the one in effect (the default 0.5 here)
-        assertEquals(0.5, ContextWeight.shown(ctx.prefs()), 0.0)
+        // the value shown before anything is stored is the one in effect (the mode's default here)
+        assertEquals(KeyPriors.gammaInEffect(), ContextWeight.shown(ctx.prefs()), 0.0)
         setOn("3.5"); assertEquals(2.0, ContextWeight.custom()!!, 0.0)   // limited to 0..2
         setOn("-1"); assertEquals(0.0, ContextWeight.custom()!!, 0.0)
         setOn("junk"); assertNull(ContextWeight.custom())
         assertTrue(ContextWeight.inRange(0.0) && ContextWeight.inRange(2.0) && !ContextWeight.inRange(2.01) && !ContextWeight.inRange(-0.01))
         var m = HashMap<String, String>(); VbLearner.exportMeta(m, false)
-        assertEquals("0.500", m["key_gamma_in_effect"]); assertEquals("0", m["key_gamma_custom"])
+        assertEquals(String.format(java.util.Locale.ROOT, "%.3f", KeyPriors.gammaInEffect()), m["key_gamma_in_effect"]); assertEquals("0", m["key_gamma_custom"])
         setOn("1.25")
         m = HashMap(); VbLearner.exportMeta(m, false)
         assertEquals("1.250", m["key_gamma_in_effect"]); assertEquals("1", m["key_gamma_custom"])
         assertEquals(dev.vibeboard.engine.decode.KeyDecision.VERSION.toString(), m["key_decision_version"])
         assertTrue(KeyPriors.gammaNote().endsWith("1.25 (custom)"))
         ctx.prefs().edit { putBoolean(ContextWeight.PREF, false) }; ContextWeight.load(ctx.prefs())
-        assertEquals(" | gamma 0.50 (default)", KeyPriors.gammaNote())
+        assertEquals(" | gamma " + String.format(java.util.Locale.ROOT, "%.2f", KeyPriors.gammaInEffect()) + " (default)", KeyPriors.gammaNote())
     }
 }

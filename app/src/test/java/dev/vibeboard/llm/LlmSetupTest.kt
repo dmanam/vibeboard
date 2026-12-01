@@ -37,7 +37,7 @@ class LlmSetupTest {
         assertEquals(model, step(enabled = true, selected = true, done = false), "already selected: the model step is still not skipped")
         assertEquals(switch, step(enabled = true, selected = false, done = true), "model imported or skipped: switch")
         assertEquals(done, step(enabled = true, selected = true, done = true))
-        assertEquals(listOf(0, 1, 2, 3, 4), LlmSetup.WizardStep.entries.map { it.number }, "the numbers are the step indicator's, in order")
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), LlmSetup.WizardStep.entries.map { it.number }, "the numbers are the step indicator's, in order")
     }
 
     @Test fun theWholePathFollowsTheStateAtEachStage() {

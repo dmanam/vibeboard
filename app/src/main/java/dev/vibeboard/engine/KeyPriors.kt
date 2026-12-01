@@ -160,9 +160,9 @@ object KeyPriors {
     /** tests and comparisons only: the rule before the single decision function ([PriorRule] over the static decision) */
     @Volatile @JvmField var oldRule = false
     /** the decision function's weights per mode (generic values, docs/engine-decoder.md "One decision function") */
-    val FIELD_PROTECTED = TapFieldParams.protected(0.5)
-    val FIELD_FREE = TapFieldParams.free(0.5, restLimits = DEFAULT_FREE_REST_LIMITS)
-    val FIELD_BALANCED = TapFieldParams.balanced(0.5)
+    val FIELD_PROTECTED = TapFieldParams.protected(GAMMA_PLAIN_PROTECTED)
+    val FIELD_FREE = TapFieldParams.free(GAMMA_PLAIN_FREE, restLimits = DEFAULT_FREE_REST_LIMITS)
+    val FIELD_BALANCED = TapFieldParams.balanced(GAMMA_PLAIN_BALANCED)
     /**
      * "Touch term with a tail" (off by default; it was on from generation 1 to 0.3.1-rc6 and was switched off again by a correction in generation 4, docs/engine-decoder.md section 123; docs/engine-decoder.md "A touch term with a tail"): the key decision's touch term is the mixture of a narrow and
      * a wide Gaussian ([TapFieldParams.TOUCH_TAIL_WEIGHT]) instead of the single Gaussian. Either way the other term is compared tap by tap in shadow
@@ -185,8 +185,22 @@ object KeyPriors {
     val FIELD_PROTECTED_TAIL = TapFieldParams.protected(GAMMA_TAIL_PROTECTED).withTail(true)
     val FIELD_FREE_TAIL = TapFieldParams.free(GAMMA_TAIL_FREE, restLimits = DEFAULT_FREE_REST_LIMITS).withTail(true)
     val FIELD_BALANCED_TAIL = TapFieldParams.balanced(GAMMA_TAIL_BALANCED).withTail(true)
+    /**
+     * The default context weight of the plain touch term (the single Gaussian; the term in effect by default since 0.3.1-rc7), per mode, and the center the learner of that
+     * term's weight shrinks toward (dev.vibeboard.collect.VbLearner). Chosen on public typists as the tail's (How We Type, Jiang et al., CHI 2020: per-typist touch models of
+     * 40 training typists, public text, 20 other typists held out): the weight with the fewest wrong letter keys with the plain term is 0.75 in Protected, 1.0 in Balanced
+     * (cap 6) and 1.25 in Free, and on the held-out typists these starts have 0.60, 5.3 and 7.7 fewer wrong keys per 1,000 letter taps than the earlier common start of 0.5. Free
+     * starts at 0.75: with 0.9 and above the labels do not stay put without a context in the unit suite (KeyTargetModesTest, bound 3 px: the comma moves 3.06 px at 0.9,
+     * 3.2 px at 1.0, the period 3.2 px at 1.1, the comma 4.7 px at 1.25); 0.75 keeps a margin, as Protected's start
+     * ([GAMMA]; docs/engine-decoder.md "The constants against public typists"). Checked at rest with the shipped defaults by AtRestGuardTest (docs section 127).
+     */
+    const val GAMMA_PLAIN_PROTECTED = 0.75
+    const val GAMMA_PLAIN_BALANCED = 1.0
+    const val GAMMA_PLAIN_FREE = 0.75
     /** the default context weight of mode [m] with or without the tail */
-    @JvmStatic fun defaultGamma(m: TapMode, tail: Boolean): Double = if (!tail) GAMMA else when (m) {
+    @JvmStatic fun defaultGamma(m: TapMode, tail: Boolean): Double = if (!tail) when (m) {
+        TapMode.FREE -> GAMMA_PLAIN_FREE; TapMode.BALANCED -> GAMMA_PLAIN_BALANCED; else -> GAMMA_PLAIN_PROTECTED
+    } else when (m) {
         TapMode.FREE -> GAMMA_TAIL_FREE; TapMode.BALANCED -> GAMMA_TAIL_BALANCED; else -> GAMMA_TAIL_PROTECTED
     }
     /**
@@ -251,6 +265,8 @@ object KeyPriors {
         paramsMemo[i] = p
         return p
     }
+    /** the default context weight of the mode in effect (Balanced while Key targets are off) with the touch term in effect: what a person sees as the default */
+    @JvmStatic fun defaultGammaNow(): Double = defaultGamma(if (mode == TapMode.OFF) DEFAULT_MODE else mode, touchTail)
     /** the context weight (gamma) the decision uses now in the mode in effect: the user's own, else the learned one while it acts, else the default */
     @JvmStatic fun gammaInEffect(): Double = fieldParams(mode).gamma
     /** where the context weight in effect comes from: "custom" (the user's number), "learned" (the learner's value, its switch on), "default" */
@@ -261,7 +277,7 @@ object KeyPriors {
     }
     /** the overlay's and the inspector's words for it: " | gamma 0.50 (default)", " | gamma 0.87 (learned)", " | gamma 1.00 (custom)" */
     @JvmStatic fun gammaNote(): String = " | gamma " + String.format(java.util.Locale.ROOT, "%.2f", gammaInEffect()) + " (" + gammaSource() + ")"
-    /** the operating point (generic values chosen in the simulation, docs section 20): weight of the prior, its cap in nats, the core of a cell */
+    /** the operating point of the rule before the decision function ([RULE], kept for the comparison in dev.vibeboard.shadow.KeyTargetShadow; generic values chosen in the simulation, docs section 20): weight of the prior, its cap in nats, the core of a cell. [GAMMA] was also the plain touch term's common starting weight in every mode until 0.3.2 (now [GAMMA_PLAIN_PROTECTED] ...) */
     const val GAMMA = 0.5
     const val CAP_NATS = 3.0
     const val CORE = 0.5

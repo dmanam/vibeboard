@@ -31,7 +31,7 @@ class DefaultsInteractionTest {
     /** One configuration of all factors; [shipped] is what a fresh install of this build has. */
     data class Setup(
         val mode: TapMode, val tail: Boolean, val learn: Boolean, val model: Boolean, val centers: String, val shapes: Boolean, val emoji: Boolean,
-        val gammaPlain: Double, val gammaTailP: Double, val gammaTailB: Double, val gammaTailF: Double,
+        val gammaPlainP: Double, val gammaPlainB: Double, val gammaPlainF: Double, val gammaTailP: Double, val gammaTailB: Double, val gammaTailF: Double,
         val cap: Double, val core: Double, val taperEnd: Double, val softReach: Double, val tailW: Double, val tailS: Double,
         val sd: Double, val slip: Double, val floor: Double, val punctBase: Double,
         val digitsByTouch: Boolean, val digitLead: Double, val restLimits: Boolean,
@@ -46,6 +46,19 @@ class DefaultsInteractionTest {
         val keys = DefaultGenerations.GENERATIONS.flatMap { it.changes }.map { it.key }.distinct()
         val unknown = keys.filter { it !in SETTING_EFFECTS && it !in NOT_DECISION_SETTINGS }
         assertTrue(unknown.isEmpty(), "changed defaults this test does not know: $unknown. Add each to SETTING_EFFECTS (what it does to the key decision) or to NOT_DECISION_SETTINGS (why it does not reach it)")
+    }
+
+    @Test fun everySettingThatReachesTheDecisionSaysHowInstallsGetItsDefault() {
+        // a NEW setting is a new default too: its default reaches every install that never set it. Every Vibeboard setting is known here; those that reach the key
+        // decision or the touch term say how installs made before get the current default: "frozen" (a DefaultGenerations row; only fresh installs get it) or "follows"
+        // (a correction row, or no row: every install that never set it). A setting this test does not know fails until it is classified.
+        val all = dev.vibeboard.collect.VbSettingDefaults.all().keys
+        val unknown = all - KNOWN_SETTINGS
+        assertTrue(unknown.isEmpty(), "settings this test does not know: $unknown. Add each to KNOWN_SETTINGS and, if it changes which key a tap gets or the touch term, " +
+            "to DECISION_SETTINGS with \"frozen\" (give it a DefaultGenerations row) or \"follows\" (every install that never set it gets the default at once)")
+        val wrong = DECISION_SETTINGS.filter { (k, v) -> policyOf(k) != v }
+        assertTrue(wrong.isEmpty(), "recorded policies that disagree with the code: " + wrong.map { (k, v) -> "$k recorded $v, is ${policyOf(k)}" })
+        assertTrue((DECISION_SETTINGS.keys - all).isEmpty(), "DECISION_SETTINGS names settings that do not exist: ${DECISION_SETTINGS.keys - all}")
     }
 
     @Test fun everyDecisionDefaultChangeSaysWhetherInstallsFollow() {
@@ -87,7 +100,7 @@ class DefaultsInteractionTest {
         assertTrue(v.any { it.contains("of its cell (bound ${AtRestGuardTest.MIN_DIGIT_SHARE})") }, "the 0.3.1-rc2 combination passed the digit property")
         // and in that rule, the two changed defaults of the incident one at a time and together (Balanced, empty field, printed centers): the digits' smallest share
         for (tail in listOf(false, true)) for (g in listOf(0.5, KeyPriors.GAMMA_TAIL_BALANCED)) {
-            val s = rc2.copy(tail = tail, gammaPlain = if (tail) rc2.gammaPlain else g, gammaTailB = g, learn = false, model = false)
+            val s = rc2.copy(tail = tail, gammaPlainB = if (tail) rc2.gammaPlainB else g, gammaTailB = g, learn = false, model = false)
             val c = configs(s, TapMode.BALANCED).first()
             val r = AtRest.regions(AtRest.field(c, AtRest.EMPTY_FIELD), c.layout)
             println("INTER 0.3.1-rc2 rule, Balanced, tail=$tail weight $g: digits keep at least %.3f of their cells at an empty field".format(java.util.Locale.ROOT, AtRest.digits.minOf { r.ownShare(it) }))
@@ -99,7 +112,8 @@ class DefaultsInteractionTest {
             mode = KeyPriors.DEFAULT_MODE, tail = KeyPriors.DEFAULT_TOUCH_TAIL, learn = VbLearner.DEFAULT_LEARN_GAMMA, model = ModelKeyPriors.DEFAULT,
             // posture centers are dormant until both calibration rounds exist: a fresh install has none
             centers = "none", shapes = KeyViz.DEFAULT_SHAPES, emoji = helium314.keyboard.latin.settings.Defaults.PREF_SHOW_EMOJI_KEY,
-            gammaPlain = KeyPriors.GAMMA, gammaTailP = KeyPriors.GAMMA_TAIL_PROTECTED, gammaTailB = KeyPriors.GAMMA_TAIL_BALANCED, gammaTailF = KeyPriors.GAMMA_TAIL_FREE,
+            gammaPlainP = KeyPriors.GAMMA_PLAIN_PROTECTED, gammaPlainB = KeyPriors.GAMMA_PLAIN_BALANCED, gammaPlainF = KeyPriors.GAMMA_PLAIN_FREE,
+            gammaTailP = KeyPriors.GAMMA_TAIL_PROTECTED, gammaTailB = KeyPriors.GAMMA_TAIL_BALANCED, gammaTailF = KeyPriors.GAMMA_TAIL_FREE,
             cap = TapFieldParams.BALANCED_CAP, core = TapFieldParams.BALANCED_CORE, taperEnd = TapFieldParams.BALANCED_TAPER_END, softReach = TapFieldParams.FREE_SOFT_REACH,
             tailW = TapFieldParams.TOUCH_TAIL_WEIGHT, tailS = TapFieldParams.TOUCH_TAIL_SCALE, sd = ShadowTouch.DEFAULT_SD, slip = ShadowTouch.SLIP,
             floor = KeyPriors.UNKNOWN_FLOOR, punctBase = PunctuationPrior.BASE,
@@ -141,6 +155,24 @@ class DefaultsInteractionTest {
             "4:" + KeyPriors.PREF_FREE_REST_LIMITS to true,      // Free's limits at a word start off for everyone (0.3.1-rc7, a correction)
         )
 
+        /** every Vibeboard setting (dev.vibeboard.collect.VbSettingDefaults) known to [everySettingThatReachesTheDecisionSaysHowInstallsGetItsDefault] */
+        val KNOWN_SETTINGS: Set<String> = "vb_absorb_space_after_pick vb_acronym_trust vb_auto_i vb_autocap_line_break vb_autocap_message_start vb_autocorrect_indicator vb_autospace_immediate vb_autospace_keep_domains vb_autospace_skip_single_letter vb_backspace_on_press vb_backup_learned vb_best_in_middle vb_bksp_missed_letter vb_cascade_threshold vb_cascade_wait_ms vb_collect_tap_sample vb_collect_timing vb_collect_touch vb_collect_tuning vb_collect_warnings vb_comma_width vb_compare_modes vb_completions vb_correct_in_overridden_fields vb_correct_on_enter vb_correction_log vb_custom_gamma vb_custom_gamma_value vb_custom_mix vb_custom_mix_margin vb_custom_mix_model vb_custom_mix_ngram vb_debug_editor_trace vb_debug_overlay vb_debug_prior vb_debug_trace_private vb_decision_inspector vb_decoder_cascade vb_decoder_corrects vb_decoder_shadow vb_defaults_generation vb_digits_in_words vb_enter_width vb_expand_shortcuts vb_fix_digit_slips vb_free_rest_limits vb_function_key_targets vb_greek_popups vb_haptic_profile vb_haptic_release vb_haptic_strength vb_haptic_style vb_hide_composing_underline vb_hints_follow_labels vb_hit_regions_space vb_hold_backspace_words vb_keep_lowercase vb_key_labels_free vb_key_labels_protected vb_key_priors vb_key_priors_model vb_key_targets vb_key_targets_pause_button vb_learn_gamma vb_learn_on_restore vb_learned_capitals vb_learned_corrections vb_learned_weights vb_llm_compare vb_llm_idle_unload vb_llm_predictions vb_llm_shadow vb_llm_strategy vb_llm_thread_preset vb_llm_threads vb_llm_threads_wait vb_model_every_word vb_move_keys_in_url_fields vb_number_keys vb_number_row_by_touch vb_offsets_in_url_fields vb_personal_hit_regions vb_personal_predictions vb_personal_store vb_posture_test vb_posture_touch vb_prev_message_context vb_prevmsg_shadow vb_punct_eats_typed_space vb_quiet vb_repair_missing_spaces vb_repair_stray_spaces vb_self_popup vb_shadow_sample_every vb_shape_legacy vb_shape_motion vb_show_key_shapes vb_show_key_targets vb_show_key_targets_exact vb_show_key_targets_model vb_show_posture vb_slide_opens_popup vb_slide_opens_popup_distance vb_slide_opens_popup_letters vb_space_after_pick vb_space_edge vb_space_long_press vb_space_swipe_sensitivity vb_space_swipe_vertical vb_spellcheck_underline vb_spelling_channel vb_start_suggestion_1 vb_start_suggestion_2 vb_start_suggestion_3 vb_start_suggestions_enabled vb_strip_paste vb_strip_paste_ended vb_swipe_personal vb_swipe_preview_text vb_swipe_start_ms vb_swipe_typing vb_symbol_keys vb_symbols_width vb_test_hook vb_touch_tail vb_underline_only_in_text vb_url_field_search_mode vb_word_memory ".trim().split(' ').toSet()
+
+        /** the settings that change which key a tap gets (or the touch term, or draw the decision), with how installs made before get the current default */
+        val DECISION_SETTINGS: Map<String, String> = mapOf(
+            "vb_key_targets" to "frozen", "vb_key_priors" to "follows", "vb_key_priors_model" to "frozen", "vb_learn_gamma" to "frozen", "vb_custom_gamma" to "follows",
+            "vb_touch_tail" to "follows", "vb_number_row_by_touch" to "follows", "vb_free_rest_limits" to "follows", "vb_posture_touch" to "frozen",
+            "vb_personal_hit_regions" to "follows", "vb_offsets_in_url_fields" to "follows", "vb_move_keys_in_url_fields" to "follows", "vb_acronym_trust" to "follows",
+            "vb_space_edge" to "follows", "vb_hit_regions_space" to "follows", "vb_comma_width" to "follows", "vb_enter_width" to "follows", "vb_symbols_width" to "follows",
+            "vb_number_keys" to "follows", "vb_symbol_keys" to "follows", "vb_show_key_shapes" to "frozen", "vb_function_key_targets" to "follows",
+        )
+
+        /** "frozen" when the latest DefaultGenerations row of [key] keeps installs made before at the old value, else "follows" (a correction, or no row at all) */
+        fun policyOf(key: String): String {
+            val rows = DefaultGenerations.GENERATIONS.flatMap { it.changes }.filter { it.key == key && it.active }
+            return if (rows.isNotEmpty() && !rows.last().correction) "frozen" else "follows"
+        }
+
         /** changed defaults that do not reach the key decision, and why */
         val NOT_DECISION_SETTINGS: Map<String, String> = mapOf(
             KeyPriors.LABELS_PROTECTED_PREF to "labels drawn at the decided regions; the decision does not read it",
@@ -171,7 +203,10 @@ class DefaultsInteractionTest {
             Recorded("KeyPriors.GAMMA_TAIL_BALANCED", { KeyPriors.GAMMA_TAIL_BALANCED }, 1.0, 0.5) { s, v -> s.copy(gammaTailB = v as Double) },
             Recorded("KeyPriors.GAMMA_TAIL_FREE", { KeyPriors.GAMMA_TAIL_FREE }, 1.0, 0.5) { s, v -> s.copy(gammaTailF = v as Double) },
             Recorded("TapFieldParams.BALANCED_CAP", { TapFieldParams.BALANCED_CAP }, 6.0, 5.0) { s, v -> s.copy(cap = v as Double) },
-            Recorded("KeyPriors.GAMMA", { KeyPriors.GAMMA }, 0.5, 0.5) { s, v -> s.copy(gammaPlain = v as Double) },
+            // the plain touch term's starts went from the common 0.5 to 0.75 / 1.0 / 0.75 in 0.3.2 (the public fit of the re-tune; docs section 126)
+            Recorded("KeyPriors.GAMMA_PLAIN_PROTECTED", { KeyPriors.GAMMA_PLAIN_PROTECTED }, 0.75, 0.5) { s, v -> s.copy(gammaPlainP = v as Double) },
+            Recorded("KeyPriors.GAMMA_PLAIN_BALANCED", { KeyPriors.GAMMA_PLAIN_BALANCED }, 1.0, 0.5) { s, v -> s.copy(gammaPlainB = v as Double) },
+            Recorded("KeyPriors.GAMMA_PLAIN_FREE", { KeyPriors.GAMMA_PLAIN_FREE }, 0.75, 0.5) { s, v -> s.copy(gammaPlainF = v as Double) },
             Recorded("TapFieldParams.BALANCED_CORE", { TapFieldParams.BALANCED_CORE }, 0.4, 0.4) { s, v -> s.copy(core = v as Double) },
             Recorded("TapFieldParams.BALANCED_TAPER_END", { TapFieldParams.BALANCED_TAPER_END }, 0.6, 0.6) { s, v -> s.copy(taperEnd = v as Double) },
             Recorded("TapFieldParams.FREE_SOFT_REACH", { TapFieldParams.FREE_SOFT_REACH }, 0.25, 0.25) { s, v -> s.copy(softReach = v as Double) },
@@ -209,6 +244,7 @@ class DefaultsInteractionTest {
             "KeyPriors.DEFAULT_TOUCH_TAIL" to "a setting of the defaults generations (a factor there)",
             "KeyPriors.DEFAULT_FREE_REST_LIMITS" to "a setting of the defaults generations (a factor there)",
             "KeyPriors.CAP_NATS" to "the rule before the decision function (KeyPriors.RULE, comparisons only)",
+            "KeyPriors.GAMMA" to "the rule before the decision function (KeyPriors.RULE); no longer a start of the decision since 0.3.2",
             "KeyPriors.CORE" to "the rule before the decision function", "KeyPriors.REACH" to "the rule before the decision function",
             "KeyPriors.YIELD_REPAIR_MS" to "timing", "KeyPriors.KEEP" to "cache", "KeyPriors.AHEAD_QUEUE" to "queue", "KeyPriors.AHEAD_ID" to "sentinel",
             "KeyPriors.DOWN_MAX_MS" to "timing",
@@ -250,7 +286,7 @@ class DefaultsInteractionTest {
             val kp = KeyPriorParams(unknownFloor = s.floor)
             val out = ArrayList<AtRest.Config>()
             for (m in if (only != null) listOf(only) else listOf(TapMode.PROTECTED, TapMode.BALANCED, TapMode.FREE)) {
-                val start = if (!s.tail) s.gammaPlain else when (m) { TapMode.PROTECTED -> s.gammaTailP; TapMode.BALANCED -> s.gammaTailB; else -> s.gammaTailF }
+                val start = if (!s.tail) (when (m) { TapMode.PROTECTED -> s.gammaPlainP; TapMode.BALANCED -> s.gammaPlainB; else -> s.gammaPlainF }) else when (m) { TapMode.PROTECTED -> s.gammaTailP; TapMode.BALANCED -> s.gammaTailB; else -> s.gammaTailF }
                 val gs = if (s.learn) listOf(start, AtRest.gammaLo, AtRest.gammaHi).distinct() else listOf(start)
                 for (g in gs) for (sharp in if (s.model) listOf(false, true) else listOf(false)) {
                     val b = TapFieldParams.of(m, g, s.tail)!!

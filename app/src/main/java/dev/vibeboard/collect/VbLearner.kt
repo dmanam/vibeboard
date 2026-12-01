@@ -26,10 +26,10 @@ import java.util.concurrent.TimeUnit
  */
 class LearnerModel : StorePayload {
     private val words = LinkedHashMap<Int, WordLearner>(8, 0.75f, true)
-    val gammaFree = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA)
+    val gammaFree = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA_PLAIN_FREE)
     // Balanced: the margin under its cap on the context lead; its own statistics (a copy written before Balanced existed has none: it starts empty)
-    val gammaBalanced = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA, dev.vibeboard.engine.decode.TapFieldParams.BALANCED_CAP)
-    val gammaProtected = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA, dev.vibeboard.engine.KeyPriors.CAP_NATS)
+    val gammaBalanced = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA_PLAIN_BALANCED, dev.vibeboard.engine.decode.TapFieldParams.BALANCED_CAP)
+    val gammaProtected = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA_PLAIN_PROTECTED, dev.vibeboard.engine.KeyPriors.CAP_NATS)
     // the touch term with the tail (dev.vibeboard.engine.KeyPriors.touchTail): its own statistics per mode, learned whichever term is in effect (shadow for the other),
     // centered on its own default (docs/engine-decoder.md "A touch term with a tail")
     val tailFree = GammaEstimator(dev.vibeboard.engine.KeyPriors.GAMMA_TAIL_FREE)

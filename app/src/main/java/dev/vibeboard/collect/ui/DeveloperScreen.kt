@@ -132,7 +132,7 @@ fun DeveloperScreen(onClickBack: () -> Unit) {
                 }
                 Preference(name = stringResource(R.string.vb_gamma_value), enabled = customGammaOn,
                     description = stringResource(R.string.vb_gamma_value_summary, dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.ContextWeight.shown(ctx.prefs())),
-                        dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.KeyPriors.GAMMA)),
+                        dev.vibeboard.engine.ContextWeight.format(dev.vibeboard.engine.KeyPriors.defaultGammaNow())),
                     onClick = { editingGamma = true })
                 Preference(name = stringResource(R.string.vb_gamma_reset), description = stringResource(R.string.vb_gamma_reset_summary),
                     enabled = customGammaOn || dev.vibeboard.engine.ContextWeight.stored(ctx.prefs()) != null, onClick = {
@@ -240,7 +240,7 @@ internal fun learnedGammaText(km: dev.vibeboard.engine.decode.TapMode = dev.vibe
         })
         if (s.fallbacks > 0) sb.append("; fell back to the default ").append(s.fallbacks).append(if (s.fallbacks == 1L) " time" else " times")
     }
-    sb.append("\nDefault ").append(f(dev.vibeboard.engine.KeyPriors.GAMMA)).append(". ")
+    sb.append("\nDefault ").append(f(dev.vibeboard.engine.KeyPriors.defaultGammaNow())).append(". ")
     if (km == dev.vibeboard.engine.decode.TapMode.OFF) sb.append("Key targets are off.")
     else sb.append("In effect now (").append(km.name.lowercase().replaceFirstChar { it.uppercase() }).append("): ")
         .append(f(dev.vibeboard.engine.KeyPriors.fieldParams(km).gamma)).append(" (").append(dev.vibeboard.engine.KeyPriors.gammaSource(km)).append(")")

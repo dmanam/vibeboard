@@ -57,7 +57,7 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | FunctionKeys.BIAS_WEIGHT | 4.0 | assumption | pseudo-slips of the starting correction (round: a handful of slips moves it) |
 | FunctionKeys.BIAS_MIN | -2.0 | assumption | bound of the learned correction (nats, about 1 to 7) |
 | FunctionKeys.BIAS_MAX | 2.0 | assumption | bound of the learned correction (nats, about 7 to 1) |
-| FunctionKeys.MAX_LEAD | 2.0 | simulation | Gaussian taps with a tail at synthetic keys, leads 2, 3 and 4 compared (docs/engine-decoder.md section 127); as DIGIT_LEAD |
+| FunctionKeys.MAX_LEAD | 2.0 | simulation | Gaussian taps with a tail at synthetic keys, leads 2, 3 and 4 compared (docs/engine-decoder.md section 128); as DIGIT_LEAD |
 | FunctionKeys.MIN_SHARE | 1e-4 | design | the floor of the probabilities inside the context term ([TapFieldParams.minProb]) |
 
 ## SpaceEdge.kt (the space bar's learned edge)
@@ -127,7 +127,10 @@ redistributed here), the evaluation's public text (OpenAssistant oasst1 and Anth
 | KeyPriors.GAMMA_TAIL_PROTECTED | 0.75 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |
 | KeyPriors.GAMMA_TAIL_BALANCED | 1.0 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |
 | KeyPriors.GAMMA_TAIL_FREE | 1.0 | public | How We Type per-typist simulation, 40 training / 20 held-out typists (docs/engine-decoder.md "The constants against public typists") |
-| KeyPriors.GAMMA | 0.5 | simulation | public text, simulated typists (docs/engine-decoder.md section 20); the weight the learner starts from |
+| KeyPriors.GAMMA | 0.5 | simulation | public text, simulated typists (docs/engine-decoder.md section 20): the weight of the rule before the decision function (KeyPriors.RULE, KeyTargetShadow's comparison); the plain touch term's common start until 0.3.2 |
+| KeyPriors.GAMMA_PLAIN_PROTECTED | 0.75 | public | How We Type per-typist simulation, 40 training / 20 held-out typists, the plain touch term: fewest wrong letter keys; held out -0.60 per 1,000 against 0.5 (docs/engine-decoder.md "The constants against public typists"; at rest: section 127) |
+| KeyPriors.GAMMA_PLAIN_BALANCED | 1.0 | public | as GAMMA_PLAIN_PROTECTED: Balanced (cap 6), held out -5.3 per 1,000 against 0.5 |
+| KeyPriors.GAMMA_PLAIN_FREE | 0.75 | public | as GAMMA_PLAIN_PROTECTED: the public fit for Free is 1.25 (held out -7.7 per 1,000 against 0.5); from 0.9 up the labels do not stay put without a context (KeyTargetModesTest, 3 px), so 0.75 |
 | KeyPriors.CAP_NATS | 3.0 | simulation | public text, simulated typists: the same sweep (docs/engine-decoder.md section 20) |
 | KeyPriors.CORE | 0.5 | simulation | public text, simulated typists: the same sweep (docs/engine-decoder.md section 20); the core of a key's cell |
 | KeyPriors.UNKNOWN_FLOOR | 0.05 | simulation | public text, simulated typists: the same sweep (docs/engine-decoder.md section 20); floor for a letter the model does not know |
